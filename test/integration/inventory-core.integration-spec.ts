@@ -1,8 +1,8 @@
+import type { Clock, IdGenerator, TransactionManager } from '@/shared/application';
 import {
   ConcurrencyConflictError,
   IdempotencyKeyReuseError,
 } from '@/shared/application/errors/application-error';
-import type { Clock, IdGenerator, TransactionManager } from '@/shared/application';
 import { asLocationId, asProductId, asTenantId } from '@/shared/domain/branded-ids';
 import { UuidV7IdGenerator } from '@/shared/infrastructure/id/uuid-v7-id-generator';
 import { TypeOrmTransactionManager } from '@/shared/infrastructure/persistence/typeorm-transaction-manager';

@@ -57,17 +57,23 @@ export class LoginRequestDto {
 }
 
 export class RefreshTokenRequestDto {
-  @ApiProperty()
+  @ApiProperty({
+    example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.refresh-token-example',
+  })
   @IsString()
   @MinLength(20)
   refreshToken!: string;
 }
 
 export class AuthTokensResponseDto {
-  @ApiProperty()
+  @ApiProperty({
+    example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.access-token-example',
+  })
   accessToken!: string;
 
-  @ApiProperty()
+  @ApiProperty({
+    example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.refresh-token-example',
+  })
   refreshToken!: string;
 
   @ApiProperty({ example: 900 })
@@ -75,13 +81,13 @@ export class AuthTokensResponseDto {
 }
 
 export class RegisterTenantResponseDto extends AuthTokensResponseDto {
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-000000000001' })
   tenantId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: 'acme-warehousing' })
   tenantSlug!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-000000000002' })
   userId!: string;
 
   @ApiProperty({ example: 'owner@acme.test' })
@@ -89,10 +95,10 @@ export class RegisterTenantResponseDto extends AuthTokensResponseDto {
 }
 
 export class LoginResponseDto extends AuthTokensResponseDto {
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-000000000002' })
   userId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-000000000001' })
   tenantId!: string;
 
   @ApiProperty({ example: 'owner@acme.test' })
@@ -103,32 +109,32 @@ export class LoginResponseDto extends AuthTokensResponseDto {
 }
 
 export class MeResponseDto {
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-000000000002' })
   userId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-000000000001' })
   tenantId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: 'owner@acme.test' })
   email!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: 'OWNER' })
   role!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: 'Ada Lovelace' })
   fullName!: string;
 }
 
 export class MembershipResponseDto {
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-000000000003' })
   id!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-000000000002' })
   userId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: 'MANAGER' })
   role!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: true })
   isActive!: boolean;
 }

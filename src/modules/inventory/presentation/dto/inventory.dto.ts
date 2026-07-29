@@ -2,11 +2,11 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsNumber, IsString, IsUUID, MaxLength, Min, MinLength } from 'class-validator';
 
 export class AdjustStockRequestDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000aa' })
   @IsUUID()
   productId!: string;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000bb' })
   @IsUUID()
   locationId!: string;
 
@@ -23,13 +23,13 @@ export class AdjustStockRequestDto {
 }
 
 export class AdjustStockResponseDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000cc' })
   balanceId!: string;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000aa' })
   productId!: string;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000bb' })
   locationId!: string;
 
   @ApiProperty({ example: 42.5 })
@@ -44,7 +44,11 @@ export class AdjustStockResponseDto {
   @ApiProperty({ example: 2 })
   version!: number;
 
-  @ApiProperty({ format: 'uuid', nullable: true })
+  @ApiProperty({
+    format: 'uuid',
+    nullable: true,
+    example: '0190f0e0-0000-7000-8000-0000000000dd',
+  })
   movementId!: string | null;
 
   @ApiProperty({ example: -1.5 })
@@ -52,15 +56,15 @@ export class AdjustStockResponseDto {
 }
 
 export class TransferStockRequestDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000aa' })
   @IsUUID()
   productId!: string;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000b1' })
   @IsUUID()
   fromLocationId!: string;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000b2' })
   @IsUUID()
   toLocationId!: string;
 
@@ -71,22 +75,22 @@ export class TransferStockRequestDto {
 }
 
 export class TransferStockResponseDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000aa' })
   productId!: string;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000b1' })
   fromLocationId!: string;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000b2' })
   toLocationId!: string;
 
   @ApiProperty({ example: 5 })
   quantity!: number;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000c1' })
   fromBalanceId!: string;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000c2' })
   toBalanceId!: string;
 
   @ApiProperty({ example: 5 })
@@ -95,19 +99,19 @@ export class TransferStockResponseDto {
   @ApiProperty({ example: 10 })
   toOnHand!: number;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000d1' })
   transferOutMovementId!: string;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000d2' })
   transferInMovementId!: string;
 }
 
 export class ReserveStockRequestDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000aa' })
   @IsUUID()
   productId!: string;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000bb' })
   @IsUUID()
   locationId!: string;
 
@@ -118,13 +122,13 @@ export class ReserveStockRequestDto {
 }
 
 export class ReserveStockResponseDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000e1' })
   reservationId!: string;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000aa' })
   productId!: string;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000bb' })
   locationId!: string;
 
   @ApiProperty({ example: 3 })
@@ -138,7 +142,7 @@ export class ReserveStockResponseDto {
 }
 
 export class ReleaseReservationResponseDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000e1' })
   reservationId!: string;
 
   @ApiProperty({ example: 'RELEASED' })
@@ -149,7 +153,7 @@ export class ReleaseReservationResponseDto {
 }
 
 export class ConsumeReservationResponseDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000e1' })
   reservationId!: string;
 
   @ApiProperty({ example: 'CONSUMED' })
@@ -161,7 +165,7 @@ export class ConsumeReservationResponseDto {
   @ApiProperty({ example: 0 })
   reservedQuantity!: number;
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', example: '0190f0e0-0000-7000-8000-0000000000f1' })
   movementId!: string;
 }
 

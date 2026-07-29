@@ -171,5 +171,26 @@ describe('StockBalance', () => {
 
     expect(balance.available.value).toBe(6);
     expect(balance.version).toBe(4);
+    expect(balance.tenantId).toBe('01900000-0000-7000-8000-000000000001');
+    expect(balance.productId).toBe('01900000-0000-7000-8000-000000000201');
+    expect(balance.locationId).toBe('01900000-0000-7000-8000-000000000301');
+  });
+
+  it('releases a reservation back to available', () => {
+    const balance = emptyBalance();
+    balance.receive(Quantity.of(10), later);
+    balance.reserve(Quantity.of(4), later);
+    balance.releaseReservation(Quantity.of(4), later);
+    expect(balance.reserved.value).toBe(0);
+    expect(balance.available.value).toBe(10);
+  });
+
+  it('rejects releasing more than reserved', () => {
+    const balance = emptyBalance();
+    balance.receive(Quantity.of(5), later);
+    balance.reserve(Quantity.of(2), later);
+    expect(() => balance.releaseReservation(Quantity.of(3), later)).toThrow(
+      ReservationExceedsAvailableError,
+    );
   });
 });

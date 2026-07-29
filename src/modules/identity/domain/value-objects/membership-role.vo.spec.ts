@@ -1,7 +1,8 @@
 import { Membership } from '../entities/membership.entity';
+import { InvalidMembershipRoleError } from '../errors/invalid-membership-role.error';
 import { InvalidRoleTransitionError } from '../errors/invalid-role-transition.error';
 
-import { MembershipRole } from './membership-role.vo';
+import { MembershipRole, isMembershipRole, roleRank } from './membership-role.vo';
 
 describe('MembershipRole transitions', () => {
   const now = new Date('2026-01-01T00:00:00.000Z');
@@ -44,5 +45,14 @@ describe('MembershipRole transitions', () => {
 
     membership.changeRole(MembershipRole.create('MANAGER'), now, 2);
     expect(membership.role.value).toBe('MANAGER');
+  });
+
+  it('exposes rank helpers and rejects invalid roles', () => {
+    expect(isMembershipRole('OWNER')).toBe(true);
+    expect(isMembershipRole('NOPE')).toBe(false);
+    expect(roleRank('OWNER')).toBeGreaterThan(roleRank('VIEWER'));
+    expect(MembershipRole.owner().value).toBe('OWNER');
+    expect(MembershipRole.owner().isAtLeast('MANAGER')).toBe(true);
+    expect(() => MembershipRole.create('NOPE')).toThrow(InvalidMembershipRoleError);
   });
 });

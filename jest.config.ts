@@ -13,8 +13,21 @@ const config: Config = {
       },
     ],
   },
-  collectCoverageFrom: ['src/**/*.ts', '!src/main.ts', '!src/database/migrations/**'],
+  collectCoverageFrom: [
+    'src/modules/*/domain/**/*.ts',
+    'src/shared/domain/**/*.ts',
+    '!**/domain/repositories/**',
+    '!src/shared/domain/index.ts',
+  ],
   coverageDirectory: './coverage',
+  coverageThreshold: {
+    global: {
+      branches: 75,
+      functions: 90,
+      lines: 90,
+      statements: 90,
+    },
+  },
   testEnvironment: 'node',
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',

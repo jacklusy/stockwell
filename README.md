@@ -6,18 +6,35 @@ Stockwell solves a problem every warehouse platform hits: keeping stock quantiti
 
 This is a NestJS / TypeScript / PostgreSQL / Redis backend built to demonstrate Clean Architecture, optimistic locking, idempotent stock movements, and provable tenant isolation.
 
+[![coverage](https://img.shields.io/badge/domain%20coverage-%E2%89%A590%25-brightgreen)](./coverage)
+
 ## Status
 
-Foundation (EPIC 1) is in progress. Clone-to-running local stack:
+EPIC 5 (Proof) — Testcontainers harness, concurrency suite, seed, coverage gates, OpenAPI artefact.
 
 ```bash
 cp .env.example .env
 pnpm install
-docker compose up
+docker compose up -d
+pnpm migration:run
+pnpm db:seed
+pnpm start:dev
 ```
 
 - API: `http://localhost:3000/api/v1/health/live`
-- Swagger: `http://localhost:3000/api/docs` (as endpoints land)
+- Swagger: `http://localhost:3000/api/docs`
+
+### Seed logins
+
+Password for all seeded users: `CorrectHorseBatteryStaple1!`
+
+| Email | Tenant | Role |
+|---|---|---|
+| `owner@acme.test` | acme | OWNER |
+| `manager@acme.test` | acme | MANAGER |
+| `operator@acme.test` | acme | OPERATOR |
+| `owner@globex.test` | globex | OWNER |
+| `viewer@globex.test` | globex | VIEWER |
 
 ## Scope and non-goals
 
@@ -33,16 +50,44 @@ Four layers, dependencies point inward. Inventory is the only fully ceremonied a
 Presentation → Application → Domain ← Infrastructure
 ```
 
+## Concurrency proof (P-02)
+
+50 parallel absolute adjusts against one balance (optimistic locking). Captured output:
+
+```json
+{
+  "suite": "P-02 parallel adjusts",
+  "parallel": 50,
+  "startingOnHand": 100,
+  "targetOnHand": 99,
+  "successes": 1,
+  "conflicts409": 49,
+  "finalOnHand": 99,
+  "neverNegative": true
+}
+```
+
+Re-run: `pnpm test:integration -- concurrency-adjust` → writes `docs/proof/concurrency-result.json`.
+
 ## Scripts
 
 | Command | Purpose |
 |---|---|
 | `pnpm start:dev` | Hot-reload API |
 | `pnpm lint` / `pnpm typecheck` | Static gates |
-| `pnpm test` | Unit tests |
+| `pnpm test` / `pnpm test:cov` | Unit tests (domain coverage gate ≥90%) |
+| `pnpm test:integration` | Real Postgres + Redis via Testcontainers |
+| `pnpm db:seed` | Idempotent demo data |
+| `pnpm openapi:export` | Emit `openapi.json` |
 | `pnpm deps:cruise` | Layer / cycle graph |
 | `pnpm migration:run` | Apply migrations |
 | `pnpm migration:revert` | Roll back last migration |
+
+## Load smoke (optional)
+
+```bash
+k6 run -e ACCESS_TOKEN=<jwt> load/smoke.js
+```
 
 ## License
 

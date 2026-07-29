@@ -35,10 +35,10 @@ export class CreateWarehouseRequestDto {
 }
 
 export class WarehouseResponseDto {
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-0000000000d1' })
   id!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-000000000001' })
   tenantId!: string;
 
   @ApiProperty({ example: 'MAIN' })
@@ -47,16 +47,19 @@ export class WarehouseResponseDto {
   @ApiProperty({ example: 'Main Warehouse' })
   name!: string;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({
+    nullable: true,
+    example: { line1: '12 Dock Rd', city: 'Leeds', country: 'GB' },
+  })
   address!: Record<string, string> | null;
 
-  @ApiProperty()
+  @ApiProperty({ example: true })
   isActive!: boolean;
 
-  @ApiProperty()
+  @ApiProperty({ example: '2026-01-15T10:00:00.000Z' })
   createdAt!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: '2026-01-15T10:00:00.000Z' })
   updatedAt!: string;
 }
 
@@ -116,13 +119,13 @@ export class CreateLocationRequestDto {
 }
 
 export class LocationResponseDto {
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-0000000000e1' })
   id!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-000000000001' })
   tenantId!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-0000000000d1' })
   warehouseId!: string;
 
   @ApiProperty({ example: 'A-01' })
@@ -131,13 +134,13 @@ export class LocationResponseDto {
   @ApiProperty({ nullable: true, example: 'ZONE-A' })
   zone!: string | null;
 
-  @ApiProperty()
+  @ApiProperty({ example: true })
   isPickable!: boolean;
 
-  @ApiProperty()
+  @ApiProperty({ example: '2026-01-15T10:00:00.000Z' })
   createdAt!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: '2026-01-15T10:00:00.000Z' })
   updatedAt!: string;
 }
 

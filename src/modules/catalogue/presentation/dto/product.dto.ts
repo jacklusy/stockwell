@@ -38,10 +38,10 @@ export class CreateProductRequestDto {
 }
 
 export class ProductResponseDto {
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-0000000000aa' })
   id!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: '0190f0e0-0000-7000-8000-000000000001' })
   tenantId!: string;
 
   @ApiProperty({ example: 'SKU-1001' })
@@ -50,19 +50,19 @@ export class ProductResponseDto {
   @ApiProperty({ example: 'Widget A' })
   name!: string;
 
-  @ApiProperty({ enum: UNIT_OF_MEASURE_VALUES })
+  @ApiProperty({ enum: UNIT_OF_MEASURE_VALUES, example: 'EACH' })
   unitOfMeasure!: string;
 
   @ApiProperty({ nullable: true, example: 10 })
   reorderPoint!: number | null;
 
-  @ApiProperty()
+  @ApiProperty({ example: true })
   isActive!: boolean;
 
-  @ApiProperty()
+  @ApiProperty({ example: '2026-01-15T10:00:00.000Z' })
   createdAt!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: '2026-01-15T10:00:00.000Z' })
   updatedAt!: string;
 }
 
