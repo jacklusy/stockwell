@@ -1,0 +1,63 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: stockwell-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stockwell
+      POSTGRES_PASSWORD: stockwell
+      POSTGRES_DB: stockwell
+    ports:
+      - '5432:5432'
+    volumes:
+      - stockwell_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U stockwell -d stockwell']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: stockwell-redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    volumes:
+      - stockwell_redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.dev
+    container_name: stockwell-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_HOST: postgres
+      DATABASE_URL: postgresql://stockwell:stockwell@postgres:5432/stockwell
+      REDIS_HOST: redis
+      REDIS_URL: redis://redis:6379
+    ports:
+      - '3000:3000'
+    volumes:
+      - ./src:/app/src
+      - ./package.json:/app/package.json
+      - ./tsconfig.json:/app/tsconfig.json
+      - ./tsconfig.build.json:/app/tsconfig.build.json
+      - ./nest-cli.json:/app/nest-cli.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  stockwell_pg_data:
+  stockwell_redis_data:

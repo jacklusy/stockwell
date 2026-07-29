@@ -1,0 +1,17 @@
+node_modules
+dist
+coverage
+.git
+.env
+.env.*
+!.env.example
+*.md
+docs
+test
+.cursor
+.husky
+.github
+*.spec.ts
+*.integration-spec.ts
+docker-compose*.yml
+infra
