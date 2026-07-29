@@ -8,7 +8,10 @@ import { SharedModule } from '@/shared/shared.module';
 
 import { APP_CONFIG, AppConfigModule, type AppConfig } from '@/config/env';
 
+import { CatalogueModule } from '@/modules/catalogue/catalogue.module';
 import { IdentityModule } from '@/modules/identity/identity.module';
+import { InventoryModule } from '@/modules/inventory/inventory.module';
+import { WarehousingModule } from '@/modules/warehousing/warehousing.module';
 
 import { HealthController } from './health.controller';
 
@@ -32,6 +35,9 @@ import { HealthController } from './health.controller';
     }),
     SharedModule,
     IdentityModule,
+    CatalogueModule,
+    WarehousingModule,
+    InventoryModule,
   ],
   controllers: [HealthController],
   providers: [

@@ -30,3 +30,11 @@ export class ForbiddenError extends ApplicationError {
 export class ValidationAppError extends ApplicationError {
   readonly code = 'VALIDATION_ERROR';
 }
+
+export class ConcurrencyConflictError extends ApplicationError {
+  readonly code = 'CONCURRENCY_CONFLICT';
+}
+
+export class IdempotencyKeyReuseError extends ApplicationError {
+  readonly code = 'IDEMPOTENCY_KEY_REUSED';
+}

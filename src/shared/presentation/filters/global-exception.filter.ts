@@ -4,7 +4,9 @@ import { getRequestContext } from '@/shared/application/context/request-context'
 import {
   ApplicationError,
   ConflictError,
+  ConcurrencyConflictError,
   ForbiddenError,
+  IdempotencyKeyReuseError,
   NotFoundError,
   UnauthorizedError,
   ValidationAppError,
@@ -80,8 +82,16 @@ function mapStatus(error: DomainError | ApplicationError): number {
   if (error instanceof NotFoundError || error.code === 'NOT_FOUND') {
     return HttpStatus.NOT_FOUND;
   }
-  if (error instanceof ConflictError || error.code === 'CONFLICT') {
+  if (
+    error instanceof ConflictError ||
+    error instanceof ConcurrencyConflictError ||
+    error.code === 'CONFLICT' ||
+    error.code === 'CONCURRENCY_CONFLICT'
+  ) {
     return HttpStatus.CONFLICT;
+  }
+  if (error instanceof IdempotencyKeyReuseError || error.code === 'IDEMPOTENCY_KEY_REUSED') {
+    return HttpStatus.UNPROCESSABLE_ENTITY;
   }
   if (error instanceof ValidationAppError || error.code === 'VALIDATION_ERROR') {
     return HttpStatus.BAD_REQUEST;

@@ -3,10 +3,16 @@ import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 
 import { env } from '../config/env.schema';
+import { ProductOrmEntity } from '../modules/catalogue/infrastructure/persistence/entities/product.orm-entity';
 import { MembershipOrmEntity } from '../modules/identity/infrastructure/persistence/entities/membership.orm-entity';
 import { RefreshTokenOrmEntity } from '../modules/identity/infrastructure/persistence/entities/refresh-token.orm-entity';
 import { TenantOrmEntity } from '../modules/identity/infrastructure/persistence/entities/tenant.orm-entity';
 import { UserOrmEntity } from '../modules/identity/infrastructure/persistence/entities/user.orm-entity';
+import { IdempotencyKeyOrmEntity } from '../modules/inventory/infrastructure/persistence/entities/idempotency-key.orm-entity';
+import { StockBalanceOrmEntity } from '../modules/inventory/infrastructure/persistence/entities/stock-balance.orm-entity';
+import { StockMovementOrmEntity } from '../modules/inventory/infrastructure/persistence/entities/stock-movement.orm-entity';
+import { LocationOrmEntity } from '../modules/warehousing/infrastructure/persistence/entities/location.orm-entity';
+import { WarehouseOrmEntity } from '../modules/warehousing/infrastructure/persistence/entities/warehouse.orm-entity';
 
 /**
  * TypeORM CLI data source. synchronize is permanently false —
@@ -16,7 +22,18 @@ export default new DataSource({
   type: 'postgres',
   url: env.DATABASE_URL,
   ssl: env.DATABASE_SSL ? { rejectUnauthorized: true } : false,
-  entities: [TenantOrmEntity, UserOrmEntity, MembershipOrmEntity, RefreshTokenOrmEntity],
+  entities: [
+    TenantOrmEntity,
+    UserOrmEntity,
+    MembershipOrmEntity,
+    RefreshTokenOrmEntity,
+    WarehouseOrmEntity,
+    LocationOrmEntity,
+    ProductOrmEntity,
+    StockBalanceOrmEntity,
+    StockMovementOrmEntity,
+    IdempotencyKeyOrmEntity,
+  ],
   migrations: ['src/database/migrations/*.{ts,js}'],
   synchronize: false,
   logging: env.NODE_ENV === 'development',
