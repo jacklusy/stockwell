@@ -1,6 +1,9 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule, ValidationPipe } from '@nestjs/common';
+import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { GlobalExceptionFilter } from '@/shared/presentation/filters/global-exception.filter';
+import { RequestContextMiddleware } from '@/shared/presentation/middleware/request-context.middleware';
 import { SharedModule } from '@/shared/shared.module';
 
 import { APP_CONFIG, AppConfigModule, type AppConfig } from '@/config/env';
@@ -31,5 +34,23 @@ import { HealthController } from './health.controller';
     IdentityModule,
   ],
   controllers: [HealthController],
+  providers: [
+    {
+      provide: APP_FILTER,
+      useClass: GlobalExceptionFilter,
+    },
+    {
+      provide: APP_PIPE,
+      useValue: new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    },
+  ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestContextMiddleware).forRoutes('*');
+  }
+}

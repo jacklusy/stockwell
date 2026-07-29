@@ -3,12 +3,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager, type QueryRunner } from 'typeorm';
 
+import { getRequestContext } from '@/shared/application/context/request-context';
 import type { TransactionManager } from '@/shared/application/ports/transaction-manager.port';
 
-/**
- * AsyncLocalStorage-backed transaction scope so repositories can join
- * the ambient query runner without the use case passing it explicitly.
- */
 const transactionStore = new AsyncLocalStorage<QueryRunner>();
 
 export function getCurrentQueryRunner(): QueryRunner | undefined {
@@ -34,6 +31,12 @@ export class TypeOrmTransactionManager implements TransactionManager {
     await queryRunner.startTransaction();
 
     try {
+      const tenantId = getRequestContext()?.tenantId;
+      if (tenantId) {
+        // RLS backstop for high-risk tables (stock_*) once those migrations land.
+        await queryRunner.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenantId]);
+      }
+
       const result = await transactionStore.run(queryRunner, work);
       await queryRunner.commitTransaction();
       return result;
