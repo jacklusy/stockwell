@@ -16,6 +16,7 @@ PostgreSQL 16 · shared-schema multi-tenancy. Full design: `.cursor/reference/05
 | `stock_balances` | `1735300000000-CreateStockBalances` | Concurrently mutable projection; `version` + four CHECKs; RLS |
 | `idempotency_keys` | `1735400000000-CreateIdempotencyKeys` | Dedup for mutating inventory; unique `(tenant_id, key, endpoint)` |
 | `stock_movements` | `1735500000000-CreateStockMovements` | Append-only log; immutability trigger; RLS |
+| `stock_reservations` | `1735700000000-CreateStockReservations` | ACTIVE\|RELEASED\|CONSUMED; maintains `reserved_quantity` |
 
 ### Memberships
 - `tenant_id` FK → tenants ON DELETE CASCADE
@@ -62,6 +63,12 @@ PostgreSQL 16 · shared-schema multi-tenancy. Full design: `.cursor/reference/05
 - Append-only: trigger rejects UPDATE/DELETE
 - Types: RECEIPT\|ISSUE\|ADJUSTMENT\|TRANSFER_OUT\|TRANSFER_IN
 - RLS policy `tenant_isolation_stock_movements`
+- `linked_movement_id` FK is DEFERRABLE INITIALLY DEFERRED (mutual transfer links)
+
+### Stock reservations
+- Status ACTIVE\|RELEASED\|CONSUMED; quantity > 0
+- Application keeps `stock_balances.reserved_quantity` in sync in the same transaction
+- RLS policy `tenant_isolation_stock_reservations`
 
 `synchronize: false` in every environment. Migrations are the only schema path.
 

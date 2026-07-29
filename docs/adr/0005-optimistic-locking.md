@@ -1,24 +1,27 @@
-# ADR-0005: Optimistic locking by default
+# ADR-0005: Optimistic locking by default; pessimistic for transfers
 
 ## Status
-Accepted — 2026-07-29
+Accepted — 2026-07-29 (amended 2026-07-29 for transfer lock ordering)
 
 ## Context
-Stock balances are concurrently mutable. Adjustments, receipts, and issues must not silently overwrite each other. Transfers later need exclusive locks across two rows, but the default path (adjust) does not.
+Stock balances are concurrently mutable. Adjustments must not silently overwrite each other. Transfers mutate **two** rows and can deadlock if opposite directions lock in opposite orders.
 
 ## Decision
-Use an integer `version` column on `stock_balances` with compare-and-set updates (`WHERE version = :expected`). Zero rows affected maps to `ConcurrencyConflictError` → HTTP 409. Pessimistic `FOR UPDATE` is reserved for multi-row transfer use cases (EPIC 4).
+1. **Default (adjust, receive, issue):** integer `version` with compare-and-set (`WHERE version = :expected`). Zero rows → `ConcurrencyConflictError` → HTTP 409.
+2. **Transfers:** `SELECT … FOR UPDATE` on both balances in one transaction, always **`ORDER BY id ASC`** (lower UUID first). Insert a linked `TRANSFER_OUT` / `TRANSFER_IN` pair. The `linked_movement_id` FK is `DEFERRABLE INITIALLY DEFERRED` so mutual links can be written in one commit.
 
 ## Alternatives considered
 ### Pessimistic lock on every mutation
-Pros: simpler reasoning under load. Cons: serialises unrelated adjustments to the same SKU across locations; higher lock contention. Rejected as the default.
+Pros: simpler under load. Cons: serialises unrelated adjustments. Rejected as the default.
 ### Last-write-wins
 Pros: no conflict handling. Cons: silent stock loss. Rejected.
+### Lock without ordered acquisition
+Pros: less ceremony. Cons: A→B concurrent with B→A deadlocks. Rejected.
 
 ## Consequences
-**Positive:** Lost updates surface as 409; clients can retry with a fresh read.
-**Negative:** Clients must handle conflicts; high contention on a single balance increases retry traffic.
-**Accepted trade-off:** Application-level retry complexity in exchange for correct stock under concurrency without locking every read.
+**Positive:** Lost updates surface as 409; cross-location transfers do not deadlock; transfer atomicity is transactional.
+**Negative:** Clients must retry on 409; transfer path holds row locks longer than optimistic adjusts.
+**Accepted trade-off:** Two lock strategies in one module — optimistic for single-row writes, pessimistic with total order for multi-row transfers.
 
 ## Revisit when
-Transfer volume dominates and lock strategy needs a dedicated ADR, or conflict rates become operationally painful.
+Conflict rates on adjusts become operationally painful, or a third multi-row operation needs a shared lock helper.

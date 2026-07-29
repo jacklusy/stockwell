@@ -1,9 +1,19 @@
-import { MiddlewareConsumer, Module, NestModule, ValidationPipe } from '@nestjs/common';
-import { APP_FILTER, APP_PIPE } from '@nestjs/core';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { randomUUID } from 'node:crypto';
 
+import { Module, ValidationPipe } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
+import { TerminusModule } from '@nestjs/terminus';
+import { ThrottlerGuard, ThrottlerModule, minutes } from '@nestjs/throttler';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { LoggerModule } from 'nestjs-pino';
+
+import { getRequestContext } from '@/shared/application/context/request-context';
+import { RedisHealthIndicator } from '@/shared/infrastructure/health/redis.health';
+import { REDIS_CLIENT } from '@/shared/infrastructure/redis/redis.constants';
+import { RedisModule } from '@/shared/infrastructure/redis/redis.module';
+import { RedisThrottlerStorage } from '@/shared/infrastructure/throttling/redis-throttler.storage';
 import { GlobalExceptionFilter } from '@/shared/presentation/filters/global-exception.filter';
-import { RequestContextMiddleware } from '@/shared/presentation/middleware/request-context.middleware';
+import { RequestContextModule } from '@/shared/presentation/middleware/request-context.module';
 import { SharedModule } from '@/shared/shared.module';
 
 import { APP_CONFIG, AppConfigModule, type AppConfig } from '@/config/env';
@@ -15,9 +25,80 @@ import { WarehousingModule } from '@/modules/warehousing/warehousing.module';
 
 import { HealthController } from './health.controller';
 
+import type Redis from 'ioredis';
+
 @Module({
   imports: [
     AppConfigModule,
+    RequestContextModule,
+    LoggerModule.forRootAsync({
+      imports: [AppConfigModule],
+      inject: [APP_CONFIG],
+      useFactory: (config: AppConfig) => {
+        const base = {
+          level: config.logLevel,
+          genReqId: (req: { headers: Record<string, string | string[] | undefined> }) => {
+            const inbound = req.headers['x-correlation-id'];
+            if (typeof inbound === 'string' && inbound.trim().length > 0) {
+              return inbound.trim();
+            }
+            return getRequestContext()?.correlationId ?? randomUUID();
+          },
+          redact: {
+            paths: [
+              'req.headers.authorization',
+              'password',
+              'passwordHash',
+              'email',
+              'refreshToken',
+              'accessToken',
+              '*.password',
+            ],
+            censor: '[Redacted]',
+          },
+          mixin: () => {
+            const ctx = getRequestContext();
+            return {
+              correlationId: ctx?.correlationId ?? null,
+              tenantId: ctx?.tenantId ?? null,
+              userId: ctx?.userId ?? null,
+            };
+          },
+          customProps: () => {
+            const ctx = getRequestContext();
+            return {
+              correlationId: ctx?.correlationId ?? null,
+              tenantId: ctx?.tenantId ?? null,
+              userId: ctx?.userId ?? null,
+            };
+          },
+        };
+
+        return {
+          pinoHttp:
+            config.nodeEnv === 'development'
+              ? {
+                  ...base,
+                  transport: {
+                    target: 'pino-pretty',
+                    options: { singleLine: true, colorize: true },
+                  },
+                }
+              : base,
+        };
+      },
+    }),
+    RedisModule,
+    ThrottlerModule.forRootAsync({
+      imports: [AppConfigModule, RedisModule],
+      inject: [APP_CONFIG, REDIS_CLIENT],
+      useFactory: (config: AppConfig, redis: Redis) => ({
+        throttlers: [{ name: 'default', ttl: minutes(1), limit: 60 }],
+        // Shared ioredis client constructed from APP_CONFIG.redis in RedisModule.
+        storage: new RedisThrottlerStorage(redis),
+        errorMessage: `Too many requests for ${config.appName}`,
+      }),
+    }),
     TypeOrmModule.forRootAsync({
       imports: [AppConfigModule],
       inject: [APP_CONFIG],
@@ -33,6 +114,7 @@ import { HealthController } from './health.controller';
         },
       }),
     }),
+    TerminusModule,
     SharedModule,
     IdentityModule,
     CatalogueModule,
@@ -41,9 +123,14 @@ import { HealthController } from './health.controller';
   ],
   controllers: [HealthController],
   providers: [
+    RedisHealthIndicator,
     {
       provide: APP_FILTER,
       useClass: GlobalExceptionFilter,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
     },
     {
       provide: APP_PIPE,
@@ -55,8 +142,4 @@ import { HealthController } from './health.controller';
     },
   ],
 })
-export class AppModule implements NestModule {
-  configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(RequestContextMiddleware).forRoutes('*');
-  }
-}
+export class AppModule {}

@@ -17,7 +17,7 @@ import {
 } from '../errors/inventory.errors';
 import { StockAdjustedEvent } from '../events/stock-adjusted.event';
 import { MovementType, type MovementTypeName } from '../value-objects/movement-type.vo';
-import { Quantity } from '../value-objects/quantity.vo';
+import { InvalidQuantityError, Quantity } from '../value-objects/quantity.vo';
 
 export type StockMovementDraft = {
   readonly type: MovementTypeName;
@@ -137,6 +137,64 @@ export class StockBalance extends AggregateRoot<StockBalanceId> {
       throw new InsufficientStockError();
     }
     this.applyDelta(-quantity.value, MovementType.create('ISSUE'), null, now);
+  }
+
+  /**
+   * Move quantity out of this location toward another (paired with transferIn).
+   * Uses available stock only — reserved units stay put.
+   */
+  transferOut(quantity: Quantity, now: Date): void {
+    if (quantity.isGreaterThan(this.available)) {
+      throw new InsufficientStockError();
+    }
+    this.applyDelta(-quantity.value, MovementType.create('TRANSFER_OUT'), null, now);
+  }
+
+  /** Receive quantity from another location (paired with transferOut). */
+  transferIn(quantity: Quantity, now: Date): void {
+    this.applyDelta(quantity.value, MovementType.create('TRANSFER_IN'), null, now);
+  }
+
+  /**
+   * Hold quantity for a reservation. reserved must stay ≤ onHand.
+   */
+  reserve(quantity: Quantity, now: Date): void {
+    if (quantity.value <= 0) {
+      throw new InvalidQuantityError('Reservation quantity must be positive');
+    }
+    if (quantity.isGreaterThan(this.available)) {
+      throw new InsufficientStockError();
+    }
+    this._reserved = this._reserved.add(quantity);
+    this._version += 1;
+    this._updatedAt = now;
+  }
+
+  releaseReservation(quantity: Quantity, now: Date): void {
+    if (quantity.value <= 0) {
+      throw new InvalidQuantityError('Release quantity must be positive');
+    }
+    if (quantity.isGreaterThan(this._reserved)) {
+      throw new ReservationExceedsAvailableError();
+    }
+    this._reserved = this._reserved.subtract(quantity);
+    this._version += 1;
+    this._updatedAt = now;
+  }
+
+  /**
+   * Fulfil a reservation: reduce reserved first, then on-hand, so
+   * reserved ≤ onHand never breaks mid-mutation.
+   */
+  consumeReservation(quantity: Quantity, now: Date): void {
+    if (quantity.value <= 0) {
+      throw new InvalidQuantityError('Consume quantity must be positive');
+    }
+    if (quantity.isGreaterThan(this._reserved)) {
+      throw new ReservationExceedsAvailableError();
+    }
+    this._reserved = this._reserved.subtract(quantity);
+    this.applyDelta(-quantity.value, MovementType.create('ISSUE'), 'reservation_consume', now);
   }
 
   /**

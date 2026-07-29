@@ -76,4 +76,29 @@ export class TypeOrmStockBalanceRepository implements StockBalanceRepository {
     });
     return row ? StockBalanceMapper.toDomain(row) : null;
   }
+
+  async lockByIdsOrdered(
+    tenantId: TenantId,
+    orderedIds: readonly StockBalanceId[],
+  ): Promise<StockBalance[]> {
+    if (orderedIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.repository
+      .createQueryBuilder('b')
+      .setLock('pessimistic_write')
+      .where('b.tenant_id = :tenantId', { tenantId })
+      .andWhere('b.id IN (:...ids)', { ids: [...orderedIds] })
+      .orderBy('b.id', 'ASC')
+      .getMany();
+
+    if (rows.length !== orderedIds.length) {
+      throw new ConcurrencyConflictError('One or more stock balances could not be locked', [
+        { field: 'balanceId', issue: 'missing_or_changed' },
+      ]);
+    }
+
+    return rows.map((row) => StockBalanceMapper.toDomain(row));
+  }
 }

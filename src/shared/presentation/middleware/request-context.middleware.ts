@@ -14,6 +14,7 @@ export class RequestContextMiddleware implements NestMiddleware {
     const inbound = req.header('x-correlation-id');
     const correlationId = inbound && inbound.trim().length > 0 ? inbound.trim() : randomUUID();
 
+    req.headers['x-correlation-id'] = correlationId;
     res.setHeader('X-Correlation-Id', correlationId);
 
     runWithContext({ correlationId }, () => {

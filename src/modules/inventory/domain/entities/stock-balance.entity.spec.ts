@@ -122,6 +122,40 @@ describe('StockBalance', () => {
     );
   });
 
+  it('transfers out only from available stock', () => {
+    const balance = emptyBalance();
+    balance.receive(Quantity.of(10), now);
+    balance.pullPendingMovements();
+    balance.reserve(Quantity.of(4), later);
+
+    expect(() => balance.transferOut(Quantity.of(7), later)).toThrow(InsufficientStockError);
+    balance.transferOut(Quantity.of(6), later);
+    expect(balance.onHand.value).toBe(4);
+    expect(balance.reserved.value).toBe(4);
+    expect(balance.pullPendingMovements()[0]?.type).toBe('TRANSFER_OUT');
+  });
+
+  it('transfers in by increasing on-hand', () => {
+    const balance = emptyBalance();
+    balance.transferIn(Quantity.of(3), later);
+    expect(balance.onHand.value).toBe(3);
+    expect(balance.pullPendingMovements()[0]?.type).toBe('TRANSFER_IN');
+  });
+
+  it('reserves only available quantity and consumes by reducing reserved first', () => {
+    const balance = emptyBalance();
+    balance.receive(Quantity.of(10), now);
+    balance.pullPendingMovements();
+
+    expect(() => balance.reserve(Quantity.of(11), later)).toThrow(InsufficientStockError);
+    balance.reserve(Quantity.of(4), later);
+    expect(balance.available.value).toBe(6);
+
+    balance.consumeReservation(Quantity.of(4), later);
+    expect(balance.onHand.value).toBe(6);
+    expect(balance.reserved.value).toBe(0);
+  });
+
   it('reconstitutes persisted state', () => {
     const balance = StockBalance.reconstitute({
       id: '01900000-0000-7000-8000-000000000101',

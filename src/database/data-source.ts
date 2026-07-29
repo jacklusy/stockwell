@@ -11,6 +11,7 @@ import { UserOrmEntity } from '../modules/identity/infrastructure/persistence/en
 import { IdempotencyKeyOrmEntity } from '../modules/inventory/infrastructure/persistence/entities/idempotency-key.orm-entity';
 import { StockBalanceOrmEntity } from '../modules/inventory/infrastructure/persistence/entities/stock-balance.orm-entity';
 import { StockMovementOrmEntity } from '../modules/inventory/infrastructure/persistence/entities/stock-movement.orm-entity';
+import { StockReservationOrmEntity } from '../modules/inventory/infrastructure/persistence/entities/stock-reservation.orm-entity';
 import { LocationOrmEntity } from '../modules/warehousing/infrastructure/persistence/entities/location.orm-entity';
 import { WarehouseOrmEntity } from '../modules/warehousing/infrastructure/persistence/entities/warehouse.orm-entity';
 
@@ -33,6 +34,7 @@ export default new DataSource({
     StockBalanceOrmEntity,
     StockMovementOrmEntity,
     IdempotencyKeyOrmEntity,
+    StockReservationOrmEntity,
   ],
   migrations: ['src/database/migrations/*.{ts,js}'],
   synchronize: false,

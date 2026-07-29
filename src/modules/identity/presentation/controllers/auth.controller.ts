@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle, minutes } from '@nestjs/throttler';
 
 import { GetMeUseCase } from '@/modules/identity/application/use-cases/get-me/get-me.usecase';
 import { ListMembershipsUseCase } from '@/modules/identity/application/use-cases/list-memberships/list-memberships.usecase';
@@ -52,6 +53,7 @@ export class AuthController {
   ) {}
 
   @Post('auth/register')
+  @Throttle({ default: { limit: 5, ttl: minutes(1) } })
   @ApiOperation({ summary: 'Register a tenant and its owner' })
   @ApiResponse({ status: 201, type: RegisterTenantResponseDto })
   async register(@Body() body: RegisterTenantRequestDto): Promise<RegisterTenantResponseDto> {
@@ -60,6 +62,7 @@ export class AuthController {
 
   @Post('auth/login')
   @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: minutes(1) } })
   @ApiOperation({ summary: 'Login with email and password' })
   @ApiResponse({ status: 200, type: LoginResponseDto })
   async loginUser(@Body() body: LoginRequestDto): Promise<LoginResponseDto> {
@@ -68,6 +71,7 @@ export class AuthController {
 
   @Post('auth/refresh')
   @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: minutes(1) } })
   @ApiOperation({ summary: 'Rotate refresh token and issue a new access token' })
   @ApiResponse({ status: 200, type: AuthTokensResponseDto })
   async refreshToken(@Body() body: RefreshTokenRequestDto): Promise<AuthTokensResponseDto> {

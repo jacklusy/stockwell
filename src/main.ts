@@ -1,15 +1,25 @@
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { type NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import helmet from 'helmet';
+import { Logger as PinoLogger } from 'nestjs-pino';
 
 import { AppModule } from './app.module';
 import { APP_CONFIG, type AppConfig } from './config/env';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
   });
 
+  app.useLogger(app.get(PinoLogger));
+
   const config = app.get<AppConfig>(APP_CONFIG);
+
+  app.use(helmet());
+  app.useBodyParser('json', { limit: '100kb' });
+  app.useBodyParser('urlencoded', { limit: '100kb', extended: true });
 
   app.setGlobalPrefix('api/v1');
   app.enableCors({
@@ -28,7 +38,9 @@ async function bootstrap(): Promise<void> {
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
 
-  await app.listen(config.port);
+  const port = config.port;
+  await app.listen(port);
+  Logger.log(`Listening on port ${port}`, 'Bootstrap');
 }
 
 void bootstrap();

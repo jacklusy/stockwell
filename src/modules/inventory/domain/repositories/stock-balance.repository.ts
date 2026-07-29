@@ -22,4 +22,13 @@ export interface StockBalanceRepository {
     productId: ProductId,
     locationId: LocationId,
   ): Promise<StockBalance | null>;
+
+  /**
+   * Lock balances for transfer. Callers must pass ids already sorted ascending
+   * so A→B and B→A acquire locks in the same order and cannot deadlock.
+   */
+  lockByIdsOrdered(
+    tenantId: TenantId,
+    orderedIds: readonly StockBalanceId[],
+  ): Promise<StockBalance[]>;
 }

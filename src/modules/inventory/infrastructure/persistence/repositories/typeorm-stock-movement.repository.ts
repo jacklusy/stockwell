@@ -38,7 +38,7 @@ export class TypeOrmStockMovementRepository implements StockMovementRepository {
       resultingQuantity: movement.resultingQuantity.toFixed(3),
       referenceType: null,
       referenceId: null,
-      linkedMovementId: null,
+      linkedMovementId: movement.linkedMovementId,
       reason: movement.reason,
       idempotencyKeyId: movement.idempotencyKeyId,
       occurredAt: movement.occurredAt,

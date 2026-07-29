@@ -173,6 +173,7 @@ export class AdjustStockUseCase implements UseCase<AdjustStockInput, AdjustStock
           resultingQuantity: draft.resultingQuantity,
           reason: draft.reason,
           idempotencyKeyId: claim.record.id,
+          linkedMovementId: null,
           occurredAt: now,
           createdBy: userId,
         });

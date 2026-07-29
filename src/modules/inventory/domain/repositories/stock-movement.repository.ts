@@ -14,6 +14,7 @@ export type StockMovementRecord = {
   readonly resultingQuantity: number;
   readonly reason: string | null;
   readonly idempotencyKeyId: string | null;
+  readonly linkedMovementId: string | null;
   readonly occurredAt: Date;
   readonly createdBy: UserId | null;
 };
