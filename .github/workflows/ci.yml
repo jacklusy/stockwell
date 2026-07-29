@@ -42,7 +42,7 @@ jobs:
         run: pnpm deps:cruise
 
       - name: Unit tests
-        run: pnpm test -- --coverage --coverageReporters=text-summary
+        run: pnpm test:cov
 
       - name: Build
         run: pnpm build
