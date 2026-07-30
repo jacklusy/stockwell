@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
 
 import type { LocationId, ProductId, TenantId } from '@/shared/domain/branded-ids';
+import { TenantScopedRepository } from '@/shared/infrastructure/persistence/tenant-scoped.repository';
 import { getCurrentEntityManager } from '@/shared/infrastructure/persistence/typeorm-transaction-manager';
 
 import type {
@@ -15,25 +16,30 @@ import { StockReservationOrmEntity } from '../entities/stock-reservation.orm-ent
 import { StockReservationMapper } from '../mappers/stock-reservation.mapper';
 
 @Injectable()
-export class TypeOrmStockReservationRepository implements StockReservationRepository {
+export class TypeOrmStockReservationRepository
+  extends TenantScopedRepository
+  implements StockReservationRepository
+{
   constructor(
     @InjectRepository(StockReservationOrmEntity)
     private readonly repo: Repository<StockReservationOrmEntity>,
-  ) {}
+  ) {
+    super();
+  }
 
   private get repository(): Repository<StockReservationOrmEntity> {
     return getCurrentEntityManager()?.getRepository(StockReservationOrmEntity) ?? this.repo;
   }
 
   async save(tenantId: TenantId, reservation: StockReservation): Promise<void> {
-    if (reservation.tenantId !== tenantId) {
-      throw new Error('Tenant mismatch when saving reservation');
-    }
+    this.assertSameTenant(tenantId, reservation.tenantId, 'reservation');
     await this.repository.save(StockReservationMapper.toOrm(reservation));
   }
 
   async findById(tenantId: TenantId, id: ReservationId): Promise<StockReservation | null> {
-    const row = await this.repository.findOne({ where: { id, tenantId } });
+    const row = await this.repository.findOne({
+      where: this.scopedWhere(tenantId, { id }),
+    });
     return row ? StockReservationMapper.toDomain(row) : null;
   }
 

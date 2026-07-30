@@ -8,6 +8,7 @@ import { RefreshTokenOrmEntity } from '@/modules/identity/infrastructure/persist
 import { TenantOrmEntity } from '@/modules/identity/infrastructure/persistence/entities/tenant.orm-entity';
 import { UserOrmEntity } from '@/modules/identity/infrastructure/persistence/entities/user.orm-entity';
 import { IdempotencyKeyOrmEntity } from '@/modules/inventory/infrastructure/persistence/entities/idempotency-key.orm-entity';
+import { LowStockAlertOrmEntity } from '@/modules/inventory/infrastructure/persistence/entities/low-stock-alert.orm-entity';
 import { StockBalanceOrmEntity } from '@/modules/inventory/infrastructure/persistence/entities/stock-balance.orm-entity';
 import { StockMovementOrmEntity } from '@/modules/inventory/infrastructure/persistence/entities/stock-movement.orm-entity';
 import { StockReservationOrmEntity } from '@/modules/inventory/infrastructure/persistence/entities/stock-reservation.orm-entity';
@@ -55,6 +56,7 @@ export async function startTestHarness(): Promise<TestHarness> {
       StockMovementOrmEntity,
       IdempotencyKeyOrmEntity,
       StockReservationOrmEntity,
+      LowStockAlertOrmEntity,
     ],
     migrations: ['src/database/migrations/*.{ts,js}'],
     synchronize: false,
@@ -87,6 +89,7 @@ export async function stopTestHarness(): Promise<void> {
 export async function truncateAll(ds: DataSource): Promise<void> {
   await ds.query(`
     TRUNCATE TABLE
+      low_stock_alerts,
       stock_reservations,
       stock_movements,
       stock_balances,

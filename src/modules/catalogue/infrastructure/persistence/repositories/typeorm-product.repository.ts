@@ -4,6 +4,7 @@ import { IsNull, type Repository } from 'typeorm';
 
 import type { ProductId, TenantId } from '@/shared/domain/branded-ids';
 import type { PaginatedResult } from '@/shared/domain/pagination';
+import { TenantScopedRepository } from '@/shared/infrastructure/persistence/tenant-scoped.repository';
 import { getCurrentEntityManager } from '@/shared/infrastructure/persistence/typeorm-transaction-manager';
 
 import type { Product } from '@/modules/catalogue/domain/entities/product.entity';
@@ -16,26 +17,29 @@ import { ProductOrmEntity } from '../entities/product.orm-entity';
 import { ProductMapper } from '../mappers/product.mapper';
 
 @Injectable()
-export class TypeOrmProductRepository implements ProductRepository {
+export class TypeOrmProductRepository
+  extends TenantScopedRepository
+  implements ProductRepository
+{
   constructor(
     @InjectRepository(ProductOrmEntity)
     private readonly repo: Repository<ProductOrmEntity>,
-  ) {}
+  ) {
+    super();
+  }
 
   private get repository(): Repository<ProductOrmEntity> {
     return getCurrentEntityManager()?.getRepository(ProductOrmEntity) ?? this.repo;
   }
 
   async save(tenantId: TenantId, product: Product): Promise<void> {
-    if (product.tenantId !== tenantId) {
-      throw new Error('Tenant mismatch when saving product');
-    }
+    this.assertSameTenant(tenantId, product.tenantId, 'product');
     await this.repository.save(ProductMapper.toOrm(product));
   }
 
   async findById(tenantId: TenantId, id: ProductId): Promise<Product | null> {
     const row = await this.repository.findOne({
-      where: { id, tenantId, deletedAt: IsNull() },
+      where: { ...this.scopedWhere(tenantId, { id }), deletedAt: IsNull() },
     });
     return row ? ProductMapper.toDomain(row) : null;
   }

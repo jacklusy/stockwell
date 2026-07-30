@@ -13,7 +13,7 @@ PostgreSQL 16 · shared-schema multi-tenancy. Full design: `.cursor/reference/05
 | `warehouses` | `1735200000000-CreateWarehousesLocationsProducts` | Tenant-scoped; soft delete; unique `(tenant_id, code)` where not deleted |
 | `locations` | `1735200000000-CreateWarehousesLocationsProducts` | Tenant-scoped; FK warehouse RESTRICT; unique `(warehouse_id, code)` where not deleted |
 | `products` | `1735200000000-CreateWarehousesLocationsProducts` | Tenant-scoped catalogue; unique `(tenant_id, sku)` where not deleted |
-| `stock_balances` | `1735300000000-CreateStockBalances` | Concurrently mutable projection; `version` + four CHECKs; RLS |
+| `stock_balances` | `1735300000000-CreateStockBalances` | Concurrently mutable projection; `version` + three CHECKs; RLS |
 | `idempotency_keys` | `1735400000000-CreateIdempotencyKeys` | Dedup for mutating inventory; unique `(tenant_id, key, endpoint)` |
 | `stock_movements` | `1735500000000-CreateStockMovements` | Append-only log; immutability trigger; RLS |
 | `stock_reservations` | `1735700000000-CreateStockReservations` | ACTIVE\|RELEASED\|CONSUMED; maintains `reserved_quantity` |

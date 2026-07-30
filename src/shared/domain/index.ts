@@ -21,4 +21,5 @@ export {
   asLocationId,
   asStockBalanceId,
 } from './branded-ids';
-export type { PaginatedResult, PaginationMeta } from './pagination';
+export type { PaginatedResult, PaginationMeta, PaginationInput } from './pagination';
+export { normalizePagination } from './pagination';

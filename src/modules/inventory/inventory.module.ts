@@ -19,6 +19,7 @@ import { PRODUCT_REPOSITORY } from '@/modules/catalogue/domain/repositories/prod
 import { ProductOrmEntity } from '@/modules/catalogue/infrastructure/persistence/entities/product.orm-entity';
 import { TypeOrmProductRepository } from '@/modules/catalogue/infrastructure/persistence/repositories/typeorm-product.repository';
 import { IdentityModule } from '@/modules/identity/identity.module';
+import { TenantOrmEntity } from '@/modules/identity/infrastructure/persistence/entities/tenant.orm-entity';
 import { LOCATION_REPOSITORY } from '@/modules/warehousing/domain/repositories/location.repository';
 import { TypeOrmLocationRepository } from '@/modules/warehousing/infrastructure/persistence/repositories/typeorm-location.repository';
 import { WarehousingModule } from '@/modules/warehousing/warehousing.module';
@@ -35,6 +36,7 @@ import { STOCK_RESERVATION_REPOSITORY } from './domain/repositories/stock-reserv
 import { LowStockProcessor } from './infrastructure/jobs/low-stock.processor';
 import { LOW_STOCK_QUEUE } from './infrastructure/jobs/low-stock.types';
 import { IdempotencyKeyOrmEntity } from './infrastructure/persistence/entities/idempotency-key.orm-entity';
+import { LowStockAlertOrmEntity } from './infrastructure/persistence/entities/low-stock-alert.orm-entity';
 import { StockBalanceOrmEntity } from './infrastructure/persistence/entities/stock-balance.orm-entity';
 import { StockMovementOrmEntity } from './infrastructure/persistence/entities/stock-movement.orm-entity';
 import { StockReservationOrmEntity } from './infrastructure/persistence/entities/stock-reservation.orm-entity';
@@ -62,13 +64,23 @@ import { IdempotencyKeyInterceptor } from './presentation/interceptors/idempoten
         },
       }),
     }),
-    BullModule.registerQueue({ name: LOW_STOCK_QUEUE }),
+    BullModule.registerQueue({
+      name: LOW_STOCK_QUEUE,
+      defaultJobOptions: {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 2_000 },
+        removeOnComplete: 50,
+        removeOnFail: false,
+      },
+    }),
     TypeOrmModule.forFeature([
       StockBalanceOrmEntity,
       StockMovementOrmEntity,
       IdempotencyKeyOrmEntity,
       StockReservationOrmEntity,
       ProductOrmEntity,
+      LowStockAlertOrmEntity,
+      TenantOrmEntity,
     ]),
   ],
   controllers: [InventoryController],

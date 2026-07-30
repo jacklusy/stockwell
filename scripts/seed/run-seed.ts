@@ -84,6 +84,7 @@ const SEED_USERS: readonly SeedUser[] = [
 async function truncate(ds: DataSource): Promise<void> {
   await ds.query(`
     TRUNCATE TABLE
+      low_stock_alerts,
       stock_reservations,
       stock_movements,
       stock_balances,

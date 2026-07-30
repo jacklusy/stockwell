@@ -19,6 +19,7 @@ const config: Config = {
   },
   clearMocks: true,
   testTimeout: 60_000,
+  forceExit: true,
 };
 
 export default config;

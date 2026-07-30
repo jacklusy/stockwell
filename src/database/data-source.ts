@@ -9,6 +9,7 @@ import { RefreshTokenOrmEntity } from '../modules/identity/infrastructure/persis
 import { TenantOrmEntity } from '../modules/identity/infrastructure/persistence/entities/tenant.orm-entity';
 import { UserOrmEntity } from '../modules/identity/infrastructure/persistence/entities/user.orm-entity';
 import { IdempotencyKeyOrmEntity } from '../modules/inventory/infrastructure/persistence/entities/idempotency-key.orm-entity';
+import { LowStockAlertOrmEntity } from '../modules/inventory/infrastructure/persistence/entities/low-stock-alert.orm-entity';
 import { StockBalanceOrmEntity } from '../modules/inventory/infrastructure/persistence/entities/stock-balance.orm-entity';
 import { StockMovementOrmEntity } from '../modules/inventory/infrastructure/persistence/entities/stock-movement.orm-entity';
 import { StockReservationOrmEntity } from '../modules/inventory/infrastructure/persistence/entities/stock-reservation.orm-entity';
@@ -35,6 +36,7 @@ export default new DataSource({
     StockMovementOrmEntity,
     IdempotencyKeyOrmEntity,
     StockReservationOrmEntity,
+    LowStockAlertOrmEntity,
   ],
   migrations: ['src/database/migrations/*.{ts,js}'],
   synchronize: false,
