@@ -19,7 +19,12 @@ pnpm start:dev
 ```
 
 - API: `http://localhost:3000/api/v1/health/live`
-- Swagger: `http://localhost:3000/api/docs`
+- **Swagger UI (all endpoints + schemas):** [http://localhost:3000/api/docs](http://localhost:3000/api/docs)
+  1. Start the API (`pnpm start:dev`)
+  2. Open `/api/docs` in the browser
+  3. Click **Authorize**, paste a JWT from `POST /api/v1/auth/login` or register (`Bearer <accessToken>`)
+  4. Try any protected route from the tag groups (auth, products, warehouses, inventory)
+- OpenAPI JSON export: `pnpm openapi:export` → `openapi.json`
 
 ### Seed logins
 

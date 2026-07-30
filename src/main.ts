@@ -32,13 +32,34 @@ async function bootstrap(): Promise<void> {
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Stockwell API')
-    .setDescription('Multi-tenant inventory and warehouse management API')
+    .setDescription(
+      [
+        'Multi-tenant inventory and warehouse management API.',
+        '',
+        '**Auth:** register or login under `auth`, copy `accessToken`, click **Authorize**, enter `Bearer <token>` (or just the token — Swagger prefixes Bearer when configured).',
+        '',
+        '**Tenant context** is taken from the JWT (`tenantId` / role). Cross-tenant IDs return 404, not 403.',
+        '',
+        'Mutating inventory routes require an `Idempotency-Key` header.',
+      ].join('\n'),
+    )
     .setVersion('0.1.0')
-    .addBearerAuth()
+    .addBearerAuth({
+      type: 'http',
+      scheme: 'bearer',
+      bearerFormat: 'JWT',
+      description: 'Paste the accessToken from /api/v1/auth/login or /api/v1/auth/register',
+    })
     .build();
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/docs', app, document);
+  SwaggerModule.setup('api/docs', app, document, {
+    swaggerOptions: {
+      persistAuthorization: true,
+      tagsSorter: 'alpha',
+      operationsSorter: 'alpha',
+    },
+  });
 
   const port = config.port;
   await app.listen(port);

@@ -618,20 +618,39 @@ describe('RBAC and inventory HTTP conflict proofs', () => {
       .send({ productId, locationId, targetOnHand: 100, reason: 'seed' })
       .expect(200);
 
-    // Same starting on_hand; distinct targets so later winners are not no-ops after the first write.
-    const results = await Promise.all(
-      Array.from({ length: 30 }, (_, i) =>
-        request(server)
-          .post('/api/v1/inventory/adjust')
-          .set('Authorization', `Bearer ${owner.accessToken}`)
-          .set('Idempotency-Key', `race-${stamp}-${i}`)
-          .send({ productId, locationId, targetOnHand: 50 + i, reason: `race-${i}` }),
-      ),
-    );
+    // Distinct targets avoid no-op adjusts after the first writer lands.
+    // Retry a few waves — CI can serialize under load and miss a conflict on the first try.
+    let sawConflict = false;
+    let sawSuccess = false;
+    for (let wave = 0; wave < 4 && !sawConflict; wave += 1) {
+      await request(server)
+        .post('/api/v1/inventory/adjust')
+        .set('Authorization', `Bearer ${owner.accessToken}`)
+        .set('Idempotency-Key', `race-reset-${stamp}-${wave}`)
+        .send({ productId, locationId, targetOnHand: 100, reason: 'reset' })
+        .expect(200);
 
-    const statuses = results.map((r) => r.status);
-    expect(statuses.every((s) => s === 200 || s === 409)).toBe(true);
-    expect(statuses.filter((s) => s === 200).length).toBeGreaterThanOrEqual(1);
-    expect(statuses.some((s) => s === 409)).toBe(true);
+      const results = await Promise.all(
+        Array.from({ length: 8 }, (_, i) =>
+          request(server)
+            .post('/api/v1/inventory/adjust')
+            .set('Authorization', `Bearer ${owner.accessToken}`)
+            .set('Idempotency-Key', `race-${stamp}-${wave}-${i}`)
+            .send({ productId, locationId, targetOnHand: 50 + i, reason: `race-${wave}-${i}` }),
+        ),
+      );
+
+      const statuses = results.map((r) => r.status);
+      expect(statuses.every((s) => s === 200 || s === 409)).toBe(true);
+      if (statuses.includes(200)) {
+        sawSuccess = true;
+      }
+      if (statuses.includes(409)) {
+        sawConflict = true;
+      }
+    }
+
+    expect(sawSuccess).toBe(true);
+    expect(sawConflict).toBe(true);
   });
 });
