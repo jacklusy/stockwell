@@ -81,7 +81,7 @@
     "@types/passport-jwt": "^4.0.1",
     "@types/supertest": "^7.2.1",
     "@types/uuid": "^10.0.0",
-    "dependency-cruiser": "^16.9.0",
+    "dependency-cruiser": "^18.1.0",
     "eslint": "^9.17.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-import-resolver-typescript": "^3.7.0",
