@@ -77,17 +77,10 @@ describe('RLS tenant isolation (I-08)', () => {
   it('hides stock_balances rows when app.tenant_id does not match', async () => {
     const { dataSource: ds } = await startTestHarness();
 
-    // Superusers bypass RLS even with FORCE — use a constrained role for the proof.
-    await ds.query(`
-      DO $$ BEGIN
-        CREATE ROLE stockwell_app NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE LOGIN PASSWORD 'app';
-      EXCEPTION WHEN duplicate_object THEN NULL;
-      END $$
-    `);
+    // Role is created by migration 1735900000000 (NOSUPERUSER / NOBYPASSRLS).
     await ds.query(`GRANT USAGE ON SCHEMA public TO stockwell_app`);
     await ds.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO stockwell_app`);
     await ds.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO stockwell_app`);
-
     async function seedTenant(slug: string, idSuffix: string): Promise<string> {
       const tenant = Tenant.create({
         id: `01900000-0000-7000-8000-0000000000${idSuffix}`,

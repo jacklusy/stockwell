@@ -40,7 +40,7 @@ const config: Config = {
     },
     './src/modules/identity/domain/': {
       branches: 75,
-      functions: 85,
+      functions: 90,
       lines: 90,
       statements: 90,
     },
@@ -52,7 +52,7 @@ const config: Config = {
     },
     './src/modules/warehousing/domain/': {
       branches: 70,
-      functions: 85,
+      functions: 90,
       lines: 90,
       statements: 90,
     },

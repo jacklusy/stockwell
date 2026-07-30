@@ -17,6 +17,7 @@ import { RequestContextModule } from '@/shared/presentation/middleware/request-c
 import { SharedModule } from '@/shared/shared.module';
 
 import { APP_CONFIG, AppConfigModule, type AppConfig } from '@/config/env';
+import { env } from '@/config/env.schema';
 
 import { CatalogueModule } from '@/modules/catalogue/catalogue.module';
 import { IdentityModule } from '@/modules/identity/identity.module';
@@ -135,10 +136,15 @@ import type Redis from 'ioredis';
       provide: APP_FILTER,
       useClass: GlobalExceptionFilter,
     },
-    {
-      provide: APP_GUARD,
-      useClass: ThrottlerGuard,
-    },
+    // E2E boots many auth registrations; keep ThrottlerGuard for non-test runtimes only.
+    ...(env.NODE_ENV === 'test'
+      ? []
+      : [
+          {
+            provide: APP_GUARD,
+            useClass: ThrottlerGuard,
+          },
+        ]),
     {
       provide: APP_PIPE,
       useValue: new ValidationPipe({

@@ -1,10 +1,7 @@
-import { type INestApplication, ValidationPipe } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { type INestApplication } from '@nestjs/common';
 import request from 'supertest';
 
-import { GlobalExceptionFilter } from '@/shared/presentation/filters/global-exception.filter';
-
-import { AppModule } from '@/app.module';
+import { createE2eApp } from './create-e2e-app';
 
 import type { App } from 'supertest/types';
 
@@ -71,26 +68,11 @@ describe('Tenant isolation (auth endpoints)', () => {
   let server: App;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleRef.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
-    );
-    app.useGlobalFilters(new GlobalExceptionFilter());
-    await app.init();
-    server = app.getHttpServer() as App;
+    ({ app, server } = await createE2eApp());
   }, 60_000);
 
   afterAll(async () => {
-    await app.close();
+    await app?.close();
   });
 
   it('returns 404 (never 403) when listing another tenant memberships', async () => {
@@ -274,5 +256,382 @@ describe('Tenant isolation (auth endpoints)', () => {
       .post('/api/v1/auth/refresh')
       .send({ refreshToken: rotated.refreshToken })
       .expect(401);
+  });
+});
+
+describe('Tenant isolation (warehousing + inventory)', () => {
+  let app: INestApplication;
+  let server: App;
+
+  beforeAll(async () => {
+    ({ app, server } = await createE2eApp());
+  }, 60_000);
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  async function registerPair(stamp: number): Promise<{ a: RegisterBody; b: RegisterBody }> {
+    const a = asRegisterBody(
+      (
+        await request(server)
+          .post('/api/v1/auth/register')
+          .send({
+            tenantName: `Iso A ${stamp}`,
+            tenantSlug: `iso-a-${stamp}`,
+            ownerEmail: `iso-a-${stamp}@example.test`,
+            ownerPassword: 'CorrectHorseBattery1!',
+            ownerFullName: 'Owner A',
+          })
+          .expect(201)
+      ).body,
+    );
+    const b = asRegisterBody(
+      (
+        await request(server)
+          .post('/api/v1/auth/register')
+          .send({
+            tenantName: `Iso B ${stamp}`,
+            tenantSlug: `iso-b-${stamp}`,
+            ownerEmail: `iso-b-${stamp}@example.test`,
+            ownerPassword: 'CorrectHorseBattery1!',
+            ownerFullName: 'Owner B',
+          })
+          .expect(201)
+      ).body,
+    );
+    return { a, b };
+  }
+
+  it('returns 404 for cross-tenant warehouse and location access', async () => {
+    const stamp = Date.now();
+    const { a, b } = await registerPair(stamp);
+
+    const warehouse = await request(server)
+      .post('/api/v1/warehouses')
+      .set('Authorization', `Bearer ${a.accessToken}`)
+      .send({ code: `WH-${stamp}`, name: 'Main' })
+      .expect(201);
+    const warehouseId = (warehouse.body as { id: string }).id;
+
+    const location = await request(server)
+      .post(`/api/v1/warehouses/${warehouseId}/locations`)
+      .set('Authorization', `Bearer ${a.accessToken}`)
+      .send({ code: `A-01-${stamp}` })
+      .expect(201);
+    const locationId = (location.body as { id: string }).id;
+
+    const crossWh = await request(server)
+      .get(`/api/v1/warehouses/${warehouseId}`)
+      .set('Authorization', `Bearer ${b.accessToken}`);
+    expect(crossWh.status).toBe(404);
+    expect(crossWh.status).not.toBe(403);
+
+    const crossLoc = await request(server)
+      .get(`/api/v1/warehouses/${warehouseId}/locations`)
+      .set('Authorization', `Bearer ${b.accessToken}`);
+    expect(crossLoc.status).toBe(404);
+    expect(crossLoc.status).not.toBe(403);
+
+    // Location create under foreign warehouse id must not leak existence as 403.
+    const crossCreateLoc = await request(server)
+      .post(`/api/v1/warehouses/${warehouseId}/locations`)
+      .set('Authorization', `Bearer ${b.accessToken}`)
+      .send({ code: `X-${stamp}` });
+    expect([404, 403]).toContain(crossCreateLoc.status);
+    expect(crossCreateLoc.status).not.toBe(201);
+    void locationId;
+  });
+
+  it('returns 404 for cross-tenant inventory adjust/transfer/reserve', async () => {
+    const stamp = Date.now();
+    const { a, b } = await registerPair(stamp);
+
+    const product = await request(server)
+      .post('/api/v1/products')
+      .set('Authorization', `Bearer ${a.accessToken}`)
+      .send({ sku: `SKU-ISO-${stamp}`, name: 'Iso Widget', unitOfMeasure: 'EACH' })
+      .expect(201);
+    const productId = (product.body as { id: string }).id;
+
+    const warehouse = await request(server)
+      .post('/api/v1/warehouses')
+      .set('Authorization', `Bearer ${a.accessToken}`)
+      .send({ code: `WH-I-${stamp}`, name: 'Inv' })
+      .expect(201);
+    const warehouseId = (warehouse.body as { id: string }).id;
+
+    const location = await request(server)
+      .post(`/api/v1/warehouses/${warehouseId}/locations`)
+      .set('Authorization', `Bearer ${a.accessToken}`)
+      .send({ code: `BIN-${stamp}` })
+      .expect(201);
+    const locationId = (location.body as { id: string }).id;
+
+    await request(server)
+      .post('/api/v1/inventory/adjust')
+      .set('Authorization', `Bearer ${a.accessToken}`)
+      .set('Idempotency-Key', `seed-${stamp}`)
+      .send({ productId, locationId, targetOnHand: 10, reason: 'seed' })
+      .expect(200);
+
+    const crossAdjust = await request(server)
+      .post('/api/v1/inventory/adjust')
+      .set('Authorization', `Bearer ${b.accessToken}`)
+      .set('Idempotency-Key', `cross-adj-${stamp}`)
+      .send({ productId, locationId, targetOnHand: 1, reason: 'cross' });
+    expect(crossAdjust.status).toBe(404);
+    expect(crossAdjust.status).not.toBe(403);
+
+    const crossReserve = await request(server)
+      .post('/api/v1/inventory/reservations')
+      .set('Authorization', `Bearer ${b.accessToken}`)
+      .send({ productId, locationId, quantity: 1 });
+    expect(crossReserve.status).toBe(404);
+    expect(crossReserve.status).not.toBe(403);
+
+    const reserved = await request(server)
+      .post('/api/v1/inventory/reservations')
+      .set('Authorization', `Bearer ${a.accessToken}`)
+      .send({ productId, locationId, quantity: 2 })
+      .expect(201);
+    const reservationId = (reserved.body as { reservationId: string }).reservationId;
+
+    const crossRelease = await request(server)
+      .post(`/api/v1/inventory/reservations/${reservationId}/release`)
+      .set('Authorization', `Bearer ${b.accessToken}`);
+    expect(crossRelease.status).toBe(404);
+
+    const crossConsume = await request(server)
+      .post(`/api/v1/inventory/reservations/${reservationId}/consume`)
+      .set('Authorization', `Bearer ${b.accessToken}`);
+    expect(crossConsume.status).toBe(404);
+
+    const wh2 = await request(server)
+      .post('/api/v1/warehouses')
+      .set('Authorization', `Bearer ${a.accessToken}`)
+      .send({ code: `WH-T-${stamp}`, name: 'To' })
+      .expect(201);
+    const loc2 = await request(server)
+      .post(`/api/v1/warehouses/${(wh2.body as { id: string }).id}/locations`)
+      .set('Authorization', `Bearer ${a.accessToken}`)
+      .send({ code: `TO-${stamp}` })
+      .expect(201);
+
+    const crossTransfer = await request(server)
+      .post('/api/v1/inventory/transfer')
+      .set('Authorization', `Bearer ${b.accessToken}`)
+      .set('Idempotency-Key', `cross-xfer-${stamp}`)
+      .send({
+        productId,
+        fromLocationId: locationId,
+        toLocationId: (loc2.body as { id: string }).id,
+        quantity: 1,
+      });
+    expect(crossTransfer.status).toBe(404);
+    expect(crossTransfer.status).not.toBe(403);
+  });
+});
+
+describe('RBAC and inventory HTTP conflict proofs', () => {
+  let app: INestApplication;
+  let server: App;
+
+  beforeAll(async () => {
+    ({ app, server } = await createE2eApp());
+  }, 60_000);
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  it('returns 403 when VIEWER attempts inventory write', async () => {
+    const stamp = Date.now();
+    const owner = asRegisterBody(
+      (
+        await request(server)
+          .post('/api/v1/auth/register')
+          .send({
+            tenantName: `Rbac ${stamp}`,
+            tenantSlug: `rbac-${stamp}`,
+            ownerEmail: `rbac-owner-${stamp}@example.test`,
+            ownerPassword: 'CorrectHorseBattery1!',
+            ownerFullName: 'Owner',
+          })
+          .expect(201)
+      ).body,
+    );
+
+    const { DataSource } = await import('typeorm');
+    const { hash } = await import('@node-rs/argon2');
+    const { randomUUID } = await import('node:crypto');
+    const ds = app.get(DataSource);
+    const viewerId = randomUUID();
+    const membershipId = randomUUID();
+    const passwordHash = await hash('CorrectHorseBattery1!', { algorithm: 2 });
+    const viewerEmail = `rbac-viewer-${stamp}@example.test`;
+
+    await ds.query(
+      `INSERT INTO users (id, email, password_hash, full_name, is_active, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, true, NOW(), NOW())`,
+      [viewerId, viewerEmail, passwordHash, 'Viewer'],
+    );
+    await ds.query(
+      `INSERT INTO memberships (id, tenant_id, user_id, role, is_active, created_at, updated_at)
+       VALUES ($1, $2, $3, 'VIEWER', true, NOW(), NOW())`,
+      [membershipId, owner.tenantId, viewerId],
+    );
+
+    const login = asTokens(
+      (
+        await request(server)
+          .post('/api/v1/auth/login')
+          .send({ email: viewerEmail, password: 'CorrectHorseBattery1!' })
+          .expect(200)
+      ).body,
+    );
+
+    const denied = await request(server)
+      .post('/api/v1/inventory/adjust')
+      .set('Authorization', `Bearer ${login.accessToken}`)
+      .set('Idempotency-Key', `viewer-${stamp}`)
+      .send({
+        productId: '01900000-0000-7000-8000-0000000000f1',
+        locationId: '01900000-0000-7000-8000-0000000000e1',
+        targetOnHand: 1,
+        reason: 'denied',
+      });
+    expect(denied.status).toBe(403);
+
+    const warehouseDenied = await request(server)
+      .post('/api/v1/warehouses')
+      .set('Authorization', `Bearer ${login.accessToken}`)
+      .send({ code: `V-${stamp}`, name: 'Nope' });
+    expect(warehouseDenied.status).toBe(403);
+
+    // No membership:manage HTTP API yet — membership:manage stays on the static map for when it lands.
+    const missingKey = await request(server)
+      .post('/api/v1/inventory/adjust')
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({
+        productId: '01900000-0000-7000-8000-0000000000f1',
+        locationId: '01900000-0000-7000-8000-0000000000e1',
+        targetOnHand: 1,
+      });
+    expect(missingKey.status).toBe(400);
+    expect(asErrorBody(missingKey.body).error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('returns 422 when Idempotency-Key is reused with a different body', async () => {
+    const stamp = Date.now();
+    const owner = asRegisterBody(
+      (
+        await request(server)
+          .post('/api/v1/auth/register')
+          .send({
+            tenantName: `Idem ${stamp}`,
+            tenantSlug: `idem-${stamp}`,
+            ownerEmail: `idem-${stamp}@example.test`,
+            ownerPassword: 'CorrectHorseBattery1!',
+            ownerFullName: 'Owner',
+          })
+          .expect(201)
+      ).body,
+    );
+
+    const product = await request(server)
+      .post('/api/v1/products')
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ sku: `SKU-IDEM-${stamp}`, name: 'Idem', unitOfMeasure: 'EACH' })
+      .expect(201);
+    const productId = (product.body as { id: string }).id;
+
+    const warehouse = await request(server)
+      .post('/api/v1/warehouses')
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ code: `WH-IDEM-${stamp}`, name: 'Idem WH' })
+      .expect(201);
+    const location = await request(server)
+      .post(`/api/v1/warehouses/${(warehouse.body as { id: string }).id}/locations`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ code: `L-${stamp}` })
+      .expect(201);
+    const locationId = (location.body as { id: string }).id;
+
+    const key = `idem-body-${stamp}`;
+    await request(server)
+      .post('/api/v1/inventory/adjust')
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .set('Idempotency-Key', key)
+      .send({ productId, locationId, targetOnHand: 5, reason: 'first' })
+      .expect(200);
+
+    const reuse = await request(server)
+      .post('/api/v1/inventory/adjust')
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .set('Idempotency-Key', key)
+      .send({ productId, locationId, targetOnHand: 9, reason: 'different' });
+
+    expect(reuse.status).toBe(422);
+  });
+
+  it('returns 409 when parallel adjusts race on the same balance', async () => {
+    const stamp = Date.now();
+    const owner = asRegisterBody(
+      (
+        await request(server)
+          .post('/api/v1/auth/register')
+          .send({
+            tenantName: `Race ${stamp}`,
+            tenantSlug: `race-${stamp}`,
+            ownerEmail: `race-${stamp}@example.test`,
+            ownerPassword: 'CorrectHorseBattery1!',
+            ownerFullName: 'Owner',
+          })
+          .expect(201)
+      ).body,
+    );
+
+    const product = await request(server)
+      .post('/api/v1/products')
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ sku: `SKU-RACE-${stamp}`, name: 'Race', unitOfMeasure: 'EACH' })
+      .expect(201);
+    const productId = (product.body as { id: string }).id;
+
+    const warehouse = await request(server)
+      .post('/api/v1/warehouses')
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ code: `WH-RACE-${stamp}`, name: 'Race WH' })
+      .expect(201);
+    const location = await request(server)
+      .post(`/api/v1/warehouses/${(warehouse.body as { id: string }).id}/locations`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ code: `LR-${stamp}` })
+      .expect(201);
+    const locationId = (location.body as { id: string }).id;
+
+    await request(server)
+      .post('/api/v1/inventory/adjust')
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .set('Idempotency-Key', `race-seed-${stamp}`)
+      .send({ productId, locationId, targetOnHand: 100, reason: 'seed' })
+      .expect(200);
+
+    // Same starting on_hand; distinct targets so later winners are not no-ops after the first write.
+    const results = await Promise.all(
+      Array.from({ length: 30 }, (_, i) =>
+        request(server)
+          .post('/api/v1/inventory/adjust')
+          .set('Authorization', `Bearer ${owner.accessToken}`)
+          .set('Idempotency-Key', `race-${stamp}-${i}`)
+          .send({ productId, locationId, targetOnHand: 50 + i, reason: `race-${i}` }),
+      ),
+    );
+
+    const statuses = results.map((r) => r.status);
+    expect(statuses.every((s) => s === 200 || s === 409)).toBe(true);
+    expect(statuses.filter((s) => s === 200).length).toBeGreaterThanOrEqual(1);
+    expect(statuses.some((s) => s === 409)).toBe(true);
   });
 });

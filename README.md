@@ -37,7 +37,7 @@ Password for all seeded users: `CorrectHorseBatteryStaple1!`
 
 **In scope:** tenants & auth, warehouses & locations, products, stock balances/movements/reservations, idempotency, concurrency control, structured logging, health checks, one low-stock job, CI/CD, AWS (or Fly fallback).
 
-**Out of scope:** purchase/sales orders, shipments, suppliers/customers, cycle counts, variants, password reset, email verification, dashboards, barcoding, forecasting.
+**Out of scope:** purchase/sales orders, shipments, suppliers/customers, cycle counts, variants, password reset, email verification, dashboards, barcoding, forecasting, soft-delete APIs (`deleted_at` columns reserved only — see [`docs/database.md`](docs/database.md)).
 
 ## Architecture
 
@@ -104,7 +104,7 @@ Re-run: `pnpm exec jest --config jest.integration.config.ts --runInBand --testPa
 
 | Layer | Tooling | What it proves |
 |---|---|---|
-| Unit (~60%) | Jest, no I/O | Domain invariants ≥90% coverage |
+| Unit (~60%) | Jest, no I/O | Measured surface in `jest.config.ts` (domain + RBAC + a few thin helpers): overall ≥70%; domain modules ≥90% lines/statements/functions |
 | Integration (~35%) | Testcontainers Postgres + Redis | Transactions, locks, idempotency, tenant isolation |
 | E2E (~5%) | supertest | Auth + critical HTTP paths |
 
@@ -144,7 +144,7 @@ Mandatory suites: concurrency · tenant isolation (404 not 403) · idempotency �
 |---|---|
 | `pnpm start:dev` | Hot-reload API |
 | `pnpm lint` / `pnpm typecheck` | Static gates |
-| `pnpm test` / `pnpm test:cov` | Unit (≥70% measured / ≥90% domain) |
+| `pnpm test` / `pnpm test:cov` | Unit (≥70% measured surface / ≥90% domain lines·fns) |
 | `pnpm test:integration` | Testcontainers |
 | `pnpm test:e2e` | HTTP critical paths |
 | `pnpm db:seed` | Idempotent demo data |

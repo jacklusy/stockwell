@@ -12,6 +12,7 @@ The fix is boring and correct: `SELECT … FOR UPDATE` both balances in a **tota
 
 The portfolio evidence is an integration test that runs A→B and B→A concurrently and asserts no deadlock, plus a forced mid-transfer failure that leaves both balances unchanged.
 
-Repo: <YOUR_GITHUB_URL>
+Repo: https://github.com/jacklusy/stockwell
+Live demo: pending AWS/Fly deploy
 
 #backend #typescript #nestjs #postgresql #systemdesign

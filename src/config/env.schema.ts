@@ -24,6 +24,14 @@ export const envSchema = z.object({
       (value) => value.startsWith('postgresql://') || value.startsWith('postgres://'),
       'DATABASE_URL must be a postgresql:// (or postgres://) connection string',
     ),
+  /** Table-owner / migrator URL. Prefer this for `migration:run` so runtime can use stockwell_app (RLS). */
+  DATABASE_OWNER_URL: z
+    .string()
+    .refine(
+      (value) => value.startsWith('postgresql://') || value.startsWith('postgres://'),
+      'DATABASE_OWNER_URL must be a postgresql:// (or postgres://) connection string',
+    )
+    .optional(),
   DATABASE_SSL: booleanFromString.default(false),
   DATABASE_POOL_SIZE: z.coerce.number().int().positive().default(10),
 

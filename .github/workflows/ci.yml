@@ -40,10 +40,11 @@ jobs:
 
     env:
       NODE_ENV: test
-      DATABASE_URL: postgresql://stockwell:stockwell@localhost:5432/stockwell
+      DATABASE_URL: postgresql://stockwell_app:stockwell@localhost:5432/stockwell
+      DATABASE_OWNER_URL: postgresql://stockwell:stockwell@localhost:5432/stockwell
       DATABASE_HOST: localhost
       DATABASE_PORT: 5432
-      DATABASE_USER: stockwell
+      DATABASE_USER: stockwell_app
       DATABASE_PASSWORD: stockwell
       DATABASE_NAME: stockwell
       DATABASE_SSL: 'false'
@@ -138,5 +139,6 @@ jobs:
         run: docker build -f infra/docker/Dockerfile -t stockwell:ci .
 
       - name: Audit (high+)
-        run: pnpm audit --audit-level=high
-        continue-on-error: true
+        # Production graph only — dev tooling (Nest CLI / Testcontainers) still carries
+        # brace-expansion via legacy minimatch; Dependabot tracks those separately.
+        run: pnpm audit --audit-level=high --prod

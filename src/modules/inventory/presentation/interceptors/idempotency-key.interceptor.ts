@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   CallHandler,
   ExecutionContext,
   Injectable,
@@ -7,6 +6,8 @@ import {
   SetMetadata,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+
+import { ValidationAppError } from '@/shared/application/errors/application-error';
 
 import type { Request } from 'express';
 import type { Observable } from 'rxjs';
@@ -35,7 +36,9 @@ export class IdempotencyKeyInterceptor implements NestInterceptor {
     const request = context.switchToHttp().getRequest<Request>();
     const header = request.header('idempotency-key');
     if (!header || header.trim().length === 0) {
-      throw new BadRequestException('Idempotency-Key header is required');
+      throw new ValidationAppError('Idempotency-Key header is required', [
+        { field: 'Idempotency-Key', issue: 'required' },
+      ]);
     }
 
     return next.handle();

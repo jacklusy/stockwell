@@ -41,7 +41,10 @@ services:
       - .env
     environment:
       DATABASE_HOST: postgres
-      DATABASE_URL: postgresql://stockwell:stockwell@postgres:5432/stockwell
+      DATABASE_URL: postgresql://stockwell_app:stockwell@postgres:5432/stockwell
+      DATABASE_OWNER_URL: postgresql://stockwell:stockwell@postgres:5432/stockwell
+      DATABASE_USER: stockwell_app
+      DATABASE_PASSWORD: stockwell
       REDIS_HOST: redis
       REDIS_URL: redis://redis:6379
     ports:

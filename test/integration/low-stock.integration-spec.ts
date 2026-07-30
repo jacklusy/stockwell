@@ -20,7 +20,6 @@ import {
   LOW_STOCK_QUEUE,
 } from '@/modules/inventory/infrastructure/jobs/low-stock.types';
 import { IdempotencyKeyOrmEntity } from '@/modules/inventory/infrastructure/persistence/entities/idempotency-key.orm-entity';
-import { LowStockAlertOrmEntity } from '@/modules/inventory/infrastructure/persistence/entities/low-stock-alert.orm-entity';
 import { StockBalanceOrmEntity } from '@/modules/inventory/infrastructure/persistence/entities/stock-balance.orm-entity';
 import { StockMovementOrmEntity } from '@/modules/inventory/infrastructure/persistence/entities/stock-movement.orm-entity';
 import { TypeOrmIdempotencyKeyRepository } from '@/modules/inventory/infrastructure/persistence/repositories/typeorm-idempotency-key.repository';
@@ -79,9 +78,7 @@ describe('Low-stock job (R-07)', () => {
     // Construct without BullMQ queue — only evaluateTenant is exercised.
     processor = Object.create(LowStockProcessor.prototype) as LowStockProcessor;
     Object.assign(processor, {
-      products: ds.getRepository(ProductOrmEntity),
-      balances: ds.getRepository(StockBalanceOrmEntity),
-      alerts: ds.getRepository(LowStockAlertOrmEntity),
+      dataSource: ds,
       tenants: ds.getRepository(TenantOrmEntity),
       logger: { warn: () => undefined },
     });

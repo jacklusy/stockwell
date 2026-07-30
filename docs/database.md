@@ -72,9 +72,23 @@ PostgreSQL 16 · shared-schema multi-tenancy. Full design: `.cursor/reference/05
 
 `synchronize: false` in every environment. Migrations are the only schema path.
 
+## Soft delete (reserved)
+
+`warehouses`, `locations`, and `products` carry `deleted_at` with partial unique indexes so a future soft-delete can reclaim codes/SKUs. **No delete HTTP API or use case exists yet** — the column is schema preparation only (non-goal until a product need lands).
+
+## Roles and RLS
+
+| Role | Purpose |
+|---|---|
+| `stockwell` (compose owner) | Creates schema / runs migrations (`DATABASE_OWNER_URL`) |
+| `stockwell_app` | Runtime API user — `NOSUPERUSER` + `NOBYPASSRLS` so `FORCE ROW LEVEL SECURITY` on `stock_balances`, `stock_movements`, and `stock_reservations` actually binds |
+
+`app.tenant_id` is set per transaction from the JWT (never from headers). Without it, RLS returns zero stock rows.
+
 ## Commands
 
 ```bash
+# Requires DATABASE_OWNER_URL (or a superuser DATABASE_URL) so migrations can create objects/roles
 pnpm migration:run
 pnpm migration:revert
 ```

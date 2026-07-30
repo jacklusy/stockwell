@@ -5,20 +5,24 @@
 1. `main` is green on CI (lint, typecheck, unit, integration, e2e, build, image).
 2. Merge triggers [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml):
    - Build digest-pinned image → push to ECR (tag = commit SHA)
-   - Register one-off task → **run migrations** → wait for exit 0
-   - `update-service` + wait stable
+   - Capture the **current** service task definition ARN (rollback target)
+   - Register one-off migrate task with the new image → **run migrations** → wait for exit 0
+   - Register a **new service task definition** with the new image → `update-service --task-definition …`
    - Poll `ALB_HEALTH_URL` (`/api/v1/health/ready`) until 200
 3. Smoke: `GET /api/v1/health/live`, login with a seed user, one adjust.
 
 Migrations **never** run in `CMD` / boot. App boot assumes schema is already current.
 
+Required GitHub vars: `ECR_REPOSITORY`, `ECS_CLUSTER`, `ECS_SERVICE`, `ECS_SERVICE_TASK_FAMILY` (API family), optional `ECS_MIGRATE_TASK_FAMILY`, `ALB_HEALTH_URL`.
+
 ## Rollback
 
-1. Redeploy the previous immutable image tag (prior commit SHA) via `workflow_dispatch` or
-   `aws ecs update-service --force-new-deployment` against the previous task definition.
-2. If a migration applied in the failed release, run its `down()` from a one-off task
-   using the **new** image that still contains that migration file, then redeploy the old image.
-3. Confirm `/api/v1/health/ready` returns 200 and spot-check stock balances for the demo tenant.
+1. On deploy failure after a service update, the workflow re-points the service at the **previous task definition ARN** captured before the update (same commit SHA / image as the prior release).
+2. Manual: `workflow_dispatch` with the previous image tag, or
+   `aws ecs update-service --cluster … --service … --task-definition <previous-arn>`.
+3. If a migration applied in the failed release, run its `down()` from a one-off task
+   using an image that still contains that migration file, then confirm the old task definition is active.
+4. Confirm `/api/v1/health/ready` returns 200 and spot-check stock balances for the demo tenant.
 
 ## Three most likely failures
 

@@ -25,7 +25,8 @@ import { WarehouseOrmEntity } from '../modules/warehousing/infrastructure/persis
  */
 export default new DataSource({
   type: 'postgres',
-  url: env.DATABASE_URL,
+  // Migrations need the table owner; the app runtime uses stockwell_app (DATABASE_URL) so RLS binds.
+  url: env.DATABASE_OWNER_URL ?? env.DATABASE_URL,
   ssl: env.DATABASE_SSL ? { rejectUnauthorized: true } : false,
   entities: [
     TenantOrmEntity,

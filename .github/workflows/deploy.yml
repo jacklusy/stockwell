@@ -19,6 +19,7 @@ env:
   ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
   ECS_SERVICE: ${{ vars.ECS_SERVICE }}
   ECS_MIGRATE_TASK_FAMILY: ${{ vars.ECS_MIGRATE_TASK_FAMILY }}
+  ECS_SERVICE_TASK_FAMILY: ${{ vars.ECS_SERVICE_TASK_FAMILY }}
   ALB_HEALTH_URL: ${{ vars.ALB_HEALTH_URL }}
 
 jobs:
@@ -56,11 +57,23 @@ jobs:
           docker build -f infra/docker/Dockerfile -t "${{ steps.meta.outputs.image }}" .
           docker push "${{ steps.meta.outputs.image }}"
 
+      - name: Capture current service task definition (for rollback)
+        id: previous
+        run: |
+          PREV=$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --query 'services[0].taskDefinition' \
+            --output text)
+          echo "task_definition=${PREV}" >> "$GITHUB_OUTPUT"
+          echo "Previous task definition: ${PREV}"
+
       - name: Render migration task definition
         id: migrate-task
         run: |
+          FAMILY="${ECS_MIGRATE_TASK_FAMILY:-$ECS_SERVICE_TASK_FAMILY}"
           TASK_JSON=$(aws ecs describe-task-definition \
-            --task-definition "${ECS_MIGRATE_TASK_FAMILY}" \
+            --task-definition "${FAMILY}" \
             --query 'taskDefinition' \
             --output json)
           echo "$TASK_JSON" | jq --arg IMAGE "${{ steps.meta.outputs.image }}" '
@@ -105,17 +118,37 @@ jobs:
             exit 1
           fi
 
-      - name: Update ECS service
+      - name: Register service task definition with new image
+        id: service-task
+        run: |
+          FAMILY="${ECS_SERVICE_TASK_FAMILY:-$ECS_SERVICE}"
+          TASK_JSON=$(aws ecs describe-task-definition \
+            --task-definition "${FAMILY}" \
+            --query 'taskDefinition' \
+            --output json)
+          echo "$TASK_JSON" | jq --arg IMAGE "${{ steps.meta.outputs.image }}" '
+            .containerDefinitions |= map(if .name == "api" then .image = $IMAGE else . end)
+            | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)
+            | .containerDefinitions |= map(if .name == "api" then del(.command) else . end)
+          ' > service-task.json
+          NEW_ARN=$(aws ecs register-task-definition --cli-input-json file://service-task.json \
+            --query 'taskDefinition.taskDefinitionArn' --output text)
+          echo "task_definition=${NEW_ARN}" >> "$GITHUB_OUTPUT"
+          echo "Registered service task definition: ${NEW_ARN}"
+
+      - name: Update ECS service to new task definition
         id: service
         run: |
           aws ecs update-service \
             --cluster "$ECS_CLUSTER" \
             --service "$ECS_SERVICE" \
+            --task-definition "${{ steps.service-task.outputs.task_definition }}" \
             --force-new-deployment \
             >/dev/null
           aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
 
       - name: Verify readiness
+        id: ready
         run: |
           for i in $(seq 1 30); do
             CODE=$(curl -s -o /dev/null -w "%{http_code}" "$ALB_HEALTH_URL" || true)
@@ -129,12 +162,16 @@ jobs:
           echo "Readiness check failed — initiating rollback"
           exit 1
 
-      - name: Rollback previous deployment on failure
-        if: failure() && (steps.migrate.outcome == 'success' || steps.service.outcome == 'failure')
+      - name: Rollback to previous task definition on failure
+        if: failure() && steps.previous.outputs.task_definition != ''
         run: |
-          echo "Rolling back ECS service to previous task definition revision"
-          PREV=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
-            --query 'services[0].deployments[?status==`PRIMARY`].taskDefinition | [0]' --output text)
-          # Force a redeploy of the last stable deployment group; ops should also re-run migration down if needed.
-          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --force-new-deployment >/dev/null || true
-          echo "Rollback signalled. If a migration applied, run its down() manually (see docs/runbook.md)."
+          PREV="${{ steps.previous.outputs.task_definition }}"
+          echo "Rolling back ECS service to ${PREV}"
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --task-definition "${PREV}" \
+            --force-new-deployment \
+            >/dev/null || true
+          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" || true
+          echo "Rollback applied. If a migration ran, execute its down() via a one-off task (docs/runbook.md)."

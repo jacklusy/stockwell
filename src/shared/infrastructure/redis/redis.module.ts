@@ -1,7 +1,7 @@
 import { Global, Inject, Injectable, Module, OnApplicationShutdown } from '@nestjs/common';
 import Redis from 'ioredis';
 
-import { APP_CONFIG, type AppConfig } from '@/config/env';
+import { APP_CONFIG, AppConfigModule, type AppConfig } from '@/config/env';
 
 import { REDIS_CLIENT } from './redis.constants';
 
@@ -27,6 +27,7 @@ class RedisConnection implements OnApplicationShutdown {
 
 @Global()
 @Module({
+  imports: [AppConfigModule],
   providers: [
     RedisConnection,
     {
