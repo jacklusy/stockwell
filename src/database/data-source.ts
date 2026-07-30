@@ -1,5 +1,7 @@
 import 'reflect-metadata';
 
+import { join } from 'node:path';
+
 import { DataSource } from 'typeorm';
 
 import { env } from '../config/env.schema';
@@ -19,6 +21,7 @@ import { WarehouseOrmEntity } from '../modules/warehousing/infrastructure/persis
 /**
  * TypeORM CLI data source. synchronize is permanently false —
  * schema changes go through migrations only.
+ * Migrations glob is relative to this file so it works from `src/` (dev) and `dist/` (prod).
  */
 export default new DataSource({
   type: 'postgres',
@@ -38,7 +41,7 @@ export default new DataSource({
     StockReservationOrmEntity,
     LowStockAlertOrmEntity,
   ],
-  migrations: ['src/database/migrations/*.{ts,js}'],
+  migrations: [join(__dirname, 'migrations', '*.{ts,js}')],
   synchronize: false,
   logging: env.NODE_ENV === 'development',
 });

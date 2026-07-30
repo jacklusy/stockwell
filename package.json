@@ -28,7 +28,9 @@
     "migration:generate": "typeorm-ts-node-commonjs migration:generate -d src/database/data-source.ts",
     "migration:run": "typeorm-ts-node-commonjs migration:run -d src/database/data-source.ts",
     "migration:revert": "typeorm-ts-node-commonjs migration:revert -d src/database/data-source.ts",
+    "migration:run:prod": "node ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js",
     "db:seed": "ts-node -r tsconfig-paths/register scripts/seed/run-seed.ts",
+    "docker:build": "docker build -f infra/docker/Dockerfile -t stockwell:local .",
     "prepare": "husky"
   },
   "dependencies": {

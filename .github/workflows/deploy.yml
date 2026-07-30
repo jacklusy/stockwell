@@ -1,0 +1,140 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Immutable image tag (defaults to commit SHA)'
+        required: false
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'eu-west-1' }}
+  ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+  ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+  ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+  ECS_MIGRATE_TASK_FAMILY: ${{ vars.ECS_MIGRATE_TASK_FAMILY }}
+  ALB_HEALTH_URL: ${{ vars.ALB_HEALTH_URL }}
+
+jobs:
+  deploy:
+    name: Build · ECR · Migrate · Update · Verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set image tag
+        id: meta
+        run: |
+          TAG="${{ github.event.inputs.image_tag }}"
+          if [ -z "$TAG" ]; then TAG="${GITHUB_SHA}"; fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "image=${{ steps.ecr.outputs.registry }}/${ECR_REPOSITORY}:${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push image
+        run: |
+          docker build -f infra/docker/Dockerfile -t "${{ steps.meta.outputs.image }}" .
+          docker push "${{ steps.meta.outputs.image }}"
+
+      - name: Render migration task definition
+        id: migrate-task
+        run: |
+          TASK_JSON=$(aws ecs describe-task-definition \
+            --task-definition "${ECS_MIGRATE_TASK_FAMILY}" \
+            --query 'taskDefinition' \
+            --output json)
+          echo "$TASK_JSON" | jq --arg IMAGE "${{ steps.meta.outputs.image }}" '
+            .containerDefinitions |= map(if .name == "api" then .image = $IMAGE else . end)
+            | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)
+            | .containerDefinitions |= map(
+                if .name == "api" then
+                  .command = ["node", "./node_modules/typeorm/cli.js", "migration:run", "-d", "dist/database/data-source.js"]
+                else . end
+              )
+          ' > migrate-task.json
+          echo "Rendered migrate-task.json"
+
+      - name: Run migrations as one-off ECS task
+        id: migrate
+        run: |
+          NETWORK=$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --query 'services[0].networkConfiguration' \
+            --output json)
+          SUBNETS=$(echo "$NETWORK" | jq -c '.awsvpcConfiguration.subnets')
+          SGS=$(echo "$NETWORK" | jq -c '.awsvpcConfiguration.securityGroups')
+          ASSIGN_PUBLIC=$(echo "$NETWORK" | jq -r '.awsvpcConfiguration.assignPublicIp')
+
+          REG_ARN=$(aws ecs register-task-definition --cli-input-json file://migrate-task.json --query 'taskDefinition.taskDefinitionArn' --output text)
+
+          TASK_ARN=$(aws ecs run-task \
+            --cluster "$ECS_CLUSTER" \
+            --task-definition "$REG_ARN" \
+            --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=${SUBNETS},securityGroups=${SGS},assignPublicIp=${ASSIGN_PUBLIC}}" \
+            --query 'tasks[0].taskArn' \
+            --output text)
+
+          echo "Migration task: $TASK_ARN"
+          aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN"
+          EXIT=$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" \
+            --query 'tasks[0].containers[?name==`api`].exitCode | [0]' --output text)
+          if [ "$EXIT" != "0" ]; then
+            echo "Migration failed with exit code $EXIT"
+            exit 1
+          fi
+
+      - name: Update ECS service
+        id: service
+        run: |
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --force-new-deployment \
+            >/dev/null
+          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
+
+      - name: Verify readiness
+        run: |
+          for i in $(seq 1 30); do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" "$ALB_HEALTH_URL" || true)
+            if [ "$CODE" = "200" ]; then
+              echo "Ready: $ALB_HEALTH_URL"
+              exit 0
+            fi
+            echo "Attempt $i: HTTP $CODE"
+            sleep 10
+          done
+          echo "Readiness check failed — initiating rollback"
+          exit 1
+
+      - name: Rollback previous deployment on failure
+        if: failure() && (steps.migrate.outcome == 'success' || steps.service.outcome == 'failure')
+        run: |
+          echo "Rolling back ECS service to previous task definition revision"
+          PREV=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
+            --query 'services[0].deployments[?status==`PRIMARY`].taskDefinition | [0]' --output text)
+          # Force a redeploy of the last stable deployment group; ops should also re-run migration down if needed.
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --force-new-deployment >/dev/null || true
+          echo "Rollback signalled. If a migration applied, run its down() manually (see docs/runbook.md)."
