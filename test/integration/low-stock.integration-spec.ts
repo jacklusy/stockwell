@@ -170,9 +170,7 @@ describe('Low-stock job (R-07)', () => {
     const queue = new Queue(queueName, { connection });
     const worker = new Worker(
       queueName,
-      async () => {
-        throw new Error('forced low-stock failure');
-      },
+      () => Promise.reject(new Error('forced low-stock failure')),
       { connection },
     );
 
