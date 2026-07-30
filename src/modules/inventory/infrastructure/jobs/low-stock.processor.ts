@@ -49,8 +49,10 @@ export class LowStockProcessor extends WorkerHost implements OnModuleInit, OnMod
   }
 
   async onModuleDestroy(): Promise<void> {
-    if (this.worker) {
+    try {
       await this.worker.close();
+    } catch {
+      // WorkerHost throws if Nest never started the worker (e.g. OpenAPI export).
     }
     await this.queue.close();
   }
