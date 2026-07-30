@@ -11,16 +11,13 @@ import { StockBalanceOrmEntity } from '@/modules/inventory/infrastructure/persis
 
 import { LowStockAlertOrmEntity } from '../persistence/entities/low-stock-alert.orm-entity';
 
-import { LOW_STOCK_QUEUE, type LowStockJobPayload } from './low-stock.types';
+import {
+  LOW_STOCK_JOB_OPTIONS,
+  LOW_STOCK_QUEUE,
+  type LowStockJobPayload,
+} from './low-stock.types';
 
 const REPEAT_EVERY_MS = 60 * 60 * 1000;
-const JOB_OPTIONS = {
-  attempts: 3,
-  backoff: { type: 'exponential' as const, delay: 2_000 },
-  removeOnComplete: 50,
-  /** Keep failed jobs in BullMQ's failed set (DLQ stand-in). */
-  removeOnFail: false as const,
-};
 
 /**
  * Periodic low-stock evaluation (R-07).
@@ -50,7 +47,7 @@ export class LowStockProcessor extends WorkerHost implements OnModuleInit, OnMod
       'dispatch',
       { tenantId: '*', correlationId: 'low-stock-scheduler' },
       {
-        ...JOB_OPTIONS,
+        ...LOW_STOCK_JOB_OPTIONS,
         repeat: { every: REPEAT_EVERY_MS },
         jobId: 'low-stock-repeatable',
       },
@@ -74,7 +71,7 @@ export class LowStockProcessor extends WorkerHost implements OnModuleInit, OnMod
         await this.queue.add(
           'evaluate-tenant',
           { tenantId: tenant.id, correlationId },
-          JOB_OPTIONS,
+          LOW_STOCK_JOB_OPTIONS,
         );
       }
       return { alerted: 0, enqueued: tenants.length };

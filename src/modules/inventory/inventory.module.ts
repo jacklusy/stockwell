@@ -34,7 +34,10 @@ import { STOCK_BALANCE_REPOSITORY } from './domain/repositories/stock-balance.re
 import { STOCK_MOVEMENT_REPOSITORY } from './domain/repositories/stock-movement.repository';
 import { STOCK_RESERVATION_REPOSITORY } from './domain/repositories/stock-reservation.repository';
 import { LowStockProcessor } from './infrastructure/jobs/low-stock.processor';
-import { LOW_STOCK_QUEUE } from './infrastructure/jobs/low-stock.types';
+import {
+  LOW_STOCK_JOB_OPTIONS,
+  LOW_STOCK_QUEUE,
+} from './infrastructure/jobs/low-stock.types';
 import { IdempotencyKeyOrmEntity } from './infrastructure/persistence/entities/idempotency-key.orm-entity';
 import { LowStockAlertOrmEntity } from './infrastructure/persistence/entities/low-stock-alert.orm-entity';
 import { StockBalanceOrmEntity } from './infrastructure/persistence/entities/stock-balance.orm-entity';
@@ -67,10 +70,10 @@ import { IdempotencyKeyInterceptor } from './presentation/interceptors/idempoten
     BullModule.registerQueue({
       name: LOW_STOCK_QUEUE,
       defaultJobOptions: {
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 2_000 },
-        removeOnComplete: 50,
-        removeOnFail: false,
+        attempts: LOW_STOCK_JOB_OPTIONS.attempts,
+        backoff: LOW_STOCK_JOB_OPTIONS.backoff,
+        removeOnComplete: LOW_STOCK_JOB_OPTIONS.removeOnComplete,
+        removeOnFail: LOW_STOCK_JOB_OPTIONS.removeOnFail,
       },
     }),
     TypeOrmModule.forFeature([

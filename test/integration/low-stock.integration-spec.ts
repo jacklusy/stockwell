@@ -1,3 +1,5 @@
+import { Queue, Worker } from 'bullmq';
+
 import type { Clock, IdGenerator, TransactionManager } from '@/shared/application';
 import { UuidV7IdGenerator } from '@/shared/infrastructure/id/uuid-v7-id-generator';
 import { TypeOrmTransactionManager } from '@/shared/infrastructure/persistence/typeorm-transaction-manager';
@@ -13,6 +15,10 @@ import { TypeOrmTenantRepository } from '@/modules/identity/infrastructure/persi
 import { TypeOrmUserRepository } from '@/modules/identity/infrastructure/persistence/repositories/typeorm-user.repository';
 import { AdjustStockUseCase } from '@/modules/inventory/application/use-cases/adjust-stock/adjust-stock.usecase';
 import { LowStockProcessor } from '@/modules/inventory/infrastructure/jobs/low-stock.processor';
+import {
+  LOW_STOCK_JOB_OPTIONS,
+  LOW_STOCK_QUEUE,
+} from '@/modules/inventory/infrastructure/jobs/low-stock.types';
 import { IdempotencyKeyOrmEntity } from '@/modules/inventory/infrastructure/persistence/entities/idempotency-key.orm-entity';
 import { LowStockAlertOrmEntity } from '@/modules/inventory/infrastructure/persistence/entities/low-stock-alert.orm-entity';
 import { StockBalanceOrmEntity } from '@/modules/inventory/infrastructure/persistence/entities/stock-balance.orm-entity';
@@ -37,13 +43,16 @@ describe('Low-stock job (R-07)', () => {
   let products: TypeOrmProductRepository;
   let warehouses: TypeOrmWarehouseRepository;
   let locations: TypeOrmLocationRepository;
+  let redisUrl: string;
 
   const now = new Date('2026-07-29T12:00:00.000Z');
   const clock: Clock = { now: () => now };
   const ids: IdGenerator = new UuidV7IdGenerator();
 
   beforeAll(async () => {
-    const { dataSource: ds } = await startTestHarness();
+    const harness = await startTestHarness();
+    const { dataSource: ds } = harness;
+    redisUrl = harness.redisUrl;
     tenants = new TypeOrmTenantRepository(ds.getRepository(TenantOrmEntity));
     users = new TypeOrmUserRepository(ds.getRepository(UserOrmEntity));
     products = new TypeOrmProductRepository(ds.getRepository(ProductOrmEntity));
@@ -154,4 +163,46 @@ describe('Low-stock job (R-07)', () => {
     );
     expect(rows[0]?.count).toBe('1');
   });
+
+  it('retries exhausted jobs into the failed set (DLQ stand-in)', async () => {
+    const queueName = `${LOW_STOCK_QUEUE}-dlq-proof`;
+    const connection = { url: redisUrl, maxRetriesPerRequest: null };
+    const queue = new Queue(queueName, { connection });
+    const worker = new Worker(
+      queueName,
+      async () => {
+        throw new Error('forced low-stock failure');
+      },
+      { connection },
+    );
+
+    try {
+      const job = await queue.add(
+        'evaluate-tenant',
+        { tenantId: 'tenant-dlq', correlationId: 'corr-dlq' },
+        {
+          ...LOW_STOCK_JOB_OPTIONS,
+          backoff: { type: 'fixed', delay: 50 },
+        },
+      );
+
+      const deadline = Date.now() + 15_000;
+      let failedJob = (
+        await queue.getFailed(0, 20)
+      ).find((row) => row.id === job.id);
+
+      while (!failedJob && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        failedJob = (await queue.getFailed(0, 20)).find((row) => row.id === job.id);
+      }
+
+      expect(failedJob).toBeDefined();
+      expect(failedJob?.attemptsMade).toBe(LOW_STOCK_JOB_OPTIONS.attempts);
+      expect(LOW_STOCK_JOB_OPTIONS.removeOnFail).toBe(false);
+    } finally {
+      await worker.close();
+      await queue.obliterate({ force: true });
+      await queue.close();
+    }
+  }, 30_000);
 });

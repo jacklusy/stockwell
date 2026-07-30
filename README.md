@@ -6,11 +6,11 @@ Stockwell solves a problem every warehouse platform hits: keeping stock quantiti
 
 This is a NestJS / TypeScript / PostgreSQL / Redis backend built to demonstrate Clean Architecture, optimistic locking, idempotent stock movements, and provable tenant isolation.
 
-[![coverage](https://img.shields.io/badge/domain%20coverage-%E2%89%A590%25-brightgreen)](./coverage)
+[![coverage](https://img.shields.io/badge/coverage-%E2%89%A570%25%20overall%20%C2%B7%20domain%20%E2%89%A590%25-brightgreen)](./coverage)
 
 ## Status
 
-EPIC 5 (Proof) — Testcontainers harness, concurrency suite, seed, coverage gates, OpenAPI artefact.
+EPIC 4–5 complete on this branch — reliability (transfers, reservations, logging, health, low-stock) and proof (Testcontainers, concurrency suite, coverage gates, seed, OpenAPI).
 
 ```bash
 cp .env.example .env
@@ -44,7 +44,7 @@ Password for all seeded users: `CorrectHorseBatteryStaple1!`
 
 ## Architecture
 
-Four layers, dependencies point inward. Inventory is the only fully ceremonied aggregate; catalogue and warehousing stay thin. See [ADR-0001](docs/adr/0001-clean-architecture-layering.md).
+Four layers, dependencies point inward. Inventory is the only fully ceremonied aggregate; catalogue and warehousing stay thin. See [ADR-0001](docs/adr/0001-clean-architecture-layering.md) · [ADR-0003](docs/adr/0003-typeorm-over-prisma-drizzle.md).
 
 ```
 Presentation → Application → Domain ← Infrastructure
@@ -75,7 +75,7 @@ Re-run: `pnpm test:integration -- concurrency-adjust` → writes `docs/proof/con
 |---|---|
 | `pnpm start:dev` | Hot-reload API |
 | `pnpm lint` / `pnpm typecheck` | Static gates |
-| `pnpm test` / `pnpm test:cov` | Unit tests (domain coverage gate ≥90%) |
+| `pnpm test` / `pnpm test:cov` | Unit tests (≥70% overall on measured surface, ≥90% domain) |
 | `pnpm test:integration` | Real Postgres + Redis via Testcontainers |
 | `pnpm db:seed` | Idempotent demo data |
 | `pnpm openapi:export` | Emit `openapi.json` |
@@ -83,11 +83,18 @@ Re-run: `pnpm test:integration -- concurrency-adjust` → writes `docs/proof/con
 | `pnpm migration:run` | Apply migrations |
 | `pnpm migration:revert` | Roll back last migration |
 
-## Load smoke (optional)
+## Load smoke (optional P-06)
 
 ```bash
 k6 run -e ACCESS_TOKEN=<jwt> load/smoke.js
 ```
+
+Gate in `load/smoke.js`: **p95 < 800ms**, error rate < 5% (5 VUs × 30s against `/health/live`, `/health/ready`, and `/auth/me`). Record a local run here after demo deploy:
+
+| Metric | Threshold | Last local run |
+|---|---|---|
+| http_req_duration p95 | < 800ms | _run `k6` and paste_ |
+| http_req_failed | < 5% | _run `k6` and paste_ |
 
 ## License
 

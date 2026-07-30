@@ -13,7 +13,10 @@ import { UserOrmEntity } from '@/modules/identity/infrastructure/persistence/ent
 import { TypeOrmTenantRepository } from '@/modules/identity/infrastructure/persistence/repositories/typeorm-tenant.repository';
 import { TypeOrmUserRepository } from '@/modules/identity/infrastructure/persistence/repositories/typeorm-user.repository';
 import { AdjustStockUseCase } from '@/modules/inventory/application/use-cases/adjust-stock/adjust-stock.usecase';
+import { ConsumeReservationUseCase } from '@/modules/inventory/application/use-cases/consume-reservation/consume-reservation.usecase';
+import { ReleaseReservationUseCase } from '@/modules/inventory/application/use-cases/release-reservation/release-reservation.usecase';
 import { ReserveStockUseCase } from '@/modules/inventory/application/use-cases/reserve-stock/reserve-stock.usecase';
+import { asReservationId } from '@/modules/inventory/domain/entities/stock-reservation.entity';
 import { InsufficientStockError } from '@/modules/inventory/domain/errors/inventory.errors';
 import { IdempotencyKeyOrmEntity } from '@/modules/inventory/infrastructure/persistence/entities/idempotency-key.orm-entity';
 import { StockBalanceOrmEntity } from '@/modules/inventory/infrastructure/persistence/entities/stock-balance.orm-entity';
@@ -35,6 +38,8 @@ import { startTestHarness, stopTestHarness, truncateAll } from '../setup/harness
 describe('Stock reservations (integration)', () => {
   let adjust: AdjustStockUseCase;
   let reserve: ReserveStockUseCase;
+  let release: ReleaseReservationUseCase;
+  let consume: ConsumeReservationUseCase;
   let tenants: TypeOrmTenantRepository;
   let users: TypeOrmUserRepository;
   let products: TypeOrmProductRepository;
@@ -42,6 +47,7 @@ describe('Stock reservations (integration)', () => {
   let locations: TypeOrmLocationRepository;
   let balances: TypeOrmStockBalanceRepository;
   let reservations: TypeOrmStockReservationRepository;
+  let movements: TypeOrmStockMovementRepository;
 
   const now = new Date('2026-07-29T12:00:00.000Z');
   const clock: Clock = { now: () => now };
@@ -58,7 +64,7 @@ describe('Stock reservations (integration)', () => {
     reservations = new TypeOrmStockReservationRepository(
       ds.getRepository(StockReservationOrmEntity),
     );
-    const movements = new TypeOrmStockMovementRepository(ds.getRepository(StockMovementOrmEntity));
+    movements = new TypeOrmStockMovementRepository(ds.getRepository(StockMovementOrmEntity));
     const idempotencyKeys = new TypeOrmIdempotencyKeyRepository(
       ds.getRepository(IdempotencyKeyOrmEntity),
     );
@@ -75,6 +81,15 @@ describe('Stock reservations (integration)', () => {
       ids,
     );
     reserve = new ReserveStockUseCase(balances, reservations, tx, clock, ids);
+    release = new ReleaseReservationUseCase(balances, reservations, tx, clock);
+    consume = new ConsumeReservationUseCase(
+      balances,
+      reservations,
+      movements,
+      tx,
+      clock,
+      ids,
+    );
   }, 180_000);
 
   afterAll(async () => {
@@ -199,5 +214,75 @@ describe('Stock reservations (integration)', () => {
 
     expect(activeSum).toBe(8);
     expect(balance.reserved.value).toBe(activeSum);
+  });
+
+  it('releases an active reservation and restores available stock', async () => {
+    const seeded = await seedWithStock(10);
+    const reserved = await reserve.execute({
+      tenantId: seeded.tenantId,
+      productId: seeded.productId,
+      locationId: seeded.locationId,
+      quantity: 4,
+    });
+
+    const released = await release.execute({
+      tenantId: seeded.tenantId,
+      reservationId: reserved.reservationId,
+    });
+
+    expect(released.status).toBe('RELEASED');
+    expect(released.reservedQuantity).toBe(0);
+
+    const balance = await balances.findByProductAndLocation(
+      asTenantId(seeded.tenantId),
+      asProductId(seeded.productId),
+      asLocationId(seeded.locationId),
+    );
+    expect(balance?.onHand.value).toBe(10);
+    expect(balance?.reserved.value).toBe(0);
+
+    const activeSum = await reservations.sumActiveQuantity(
+      asTenantId(seeded.tenantId),
+      asProductId(seeded.productId),
+      asLocationId(seeded.locationId),
+    );
+    expect(activeSum).toBe(0);
+  });
+
+  it('consumes an active reservation by reducing on-hand and reserved together', async () => {
+    const seeded = await seedWithStock(10);
+    const reserved = await reserve.execute({
+      tenantId: seeded.tenantId,
+      productId: seeded.productId,
+      locationId: seeded.locationId,
+      quantity: 3,
+    });
+
+    const consumed = await consume.execute({
+      tenantId: seeded.tenantId,
+      userId: seeded.userId,
+      reservationId: reserved.reservationId,
+    });
+
+    expect(consumed.status).toBe('CONSUMED');
+    expect(consumed.onHandQuantity).toBe(7);
+    expect(consumed.reservedQuantity).toBe(0);
+
+    const balance = await balances.findByProductAndLocation(
+      asTenantId(seeded.tenantId),
+      asProductId(seeded.productId),
+      asLocationId(seeded.locationId),
+    );
+    expect(balance?.onHand.value).toBe(7);
+    expect(balance?.reserved.value).toBe(0);
+
+    const reservation = await reservations.findById(
+      asTenantId(seeded.tenantId),
+      asReservationId(reserved.reservationId),
+    );
+    expect(reservation?.status).toBe('CONSUMED');
+
+    const movementCount = await movements.countByTenant(asTenantId(seeded.tenantId));
+    expect(movementCount).toBeGreaterThanOrEqual(2);
   });
 });

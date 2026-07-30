@@ -104,6 +104,13 @@ jobs:
       - name: Export OpenAPI
         run: pnpm openapi:export
 
+      - name: Reject placeholder OpenAPI examples
+        run: |
+          if grep -E '"example"[[:space:]]*:[[:space:]]*"string"' openapi.json; then
+            echo "OpenAPI still contains placeholder example: \"string\""
+            exit 1
+          fi
+
       - name: Upload OpenAPI artefact
         uses: actions/upload-artifact@v4
         with:
