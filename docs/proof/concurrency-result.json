@@ -1,0 +1,12 @@
+{
+  "suite": "P-02 parallel adjusts",
+  "parallel": 50,
+  "startingOnHand": 100,
+  "targetOnHand": 99,
+  "successes": 1,
+  "conflicts409": 49,
+  "finalOnHand": 99,
+  "finalVersion": 3,
+  "neverNegative": true,
+  "capturedAt": "2026-07-30T14:40:04.465Z"
+}

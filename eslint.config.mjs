@@ -8,7 +8,7 @@ import tseslint from 'typescript-eslint';
 /** @type {import('eslint').Linter.Config[]} */
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'infra/**', 'docs/**'],
+    ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'infra/**', 'docs/**', 'scripts/**', 'load/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,

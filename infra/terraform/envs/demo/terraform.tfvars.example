@@ -1,0 +1,4 @@
+billing_alert_email = "you@example.com"
+monthly_budget_usd  = 30
+aws_region          = "eu-west-1"
+image_tag           = "latest"

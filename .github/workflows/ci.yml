@@ -14,6 +14,55 @@ jobs:
     name: Lint · Typecheck · Tests · Build
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: stockwell
+          POSTGRES_PASSWORD: stockwell
+          POSTGRES_DB: stockwell
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stockwell -d stockwell"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://stockwell_app:stockwell@localhost:5432/stockwell
+      DATABASE_OWNER_URL: postgresql://stockwell:stockwell@localhost:5432/stockwell
+      DATABASE_HOST: localhost
+      DATABASE_PORT: 5432
+      DATABASE_USER: stockwell_app
+      DATABASE_PASSWORD: stockwell
+      DATABASE_NAME: stockwell
+      DATABASE_SSL: 'false'
+      DATABASE_POOL_SIZE: 20
+      REDIS_URL: redis://localhost:6379
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
+      JWT_ACCESS_SECRET: change-me-access-secret-min-32-chars!!
+      JWT_REFRESH_SECRET: change-me-refresh-secret-min-32-chars!
+      JWT_ACCESS_TTL_SECONDS: 900
+      JWT_REFRESH_TTL_SECONDS: 604800
+      JWT_ISSUER: stockwell
+      JWT_AUDIENCE: stockwell-api
+      CORS_ORIGINS: http://localhost:3000
+      LOG_LEVEL: error
+      APP_NAME: stockwell
+      PORT: 3000
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,6 +78,11 @@ jobs:
           node-version-file: '.nvmrc'
           cache: 'pnpm'
 
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -41,12 +95,50 @@ jobs:
       - name: Dependency cruise
         run: pnpm deps:cruise
 
-      - name: Unit tests
-        run: pnpm test -- --coverage --coverageReporters=text-summary
+      - name: Unit tests with coverage thresholds
+        run: pnpm test:cov
+
+      - name: Integration tests (Testcontainers)
+        run: pnpm test:integration
+
+      - name: Run migrations
+        run: pnpm migration:run
+
+      - name: E2E tests
+        run: pnpm test:e2e
+
+      - name: Export OpenAPI
+        run: pnpm openapi:export
+
+      - name: Reject placeholder OpenAPI examples
+        run: |
+          if grep -E '"example"[[:space:]]*:[[:space:]]*"string"' openapi.json; then
+            echo "OpenAPI still contains placeholder example: \"string\""
+            exit 1
+          fi
+
+      - name: Upload OpenAPI artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: openapi-spec
+          path: openapi.json
 
       - name: Build
         run: pnpm build
 
+      - name: Terraform fmt
+        run: terraform fmt -check -recursive infra/terraform
+
+      - name: Terraform validate
+        working-directory: infra/terraform/envs/demo
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+      - name: Docker build (production image)
+        run: docker build -f infra/docker/Dockerfile -t stockwell:ci .
+
       - name: Audit (high+)
-        run: pnpm audit --audit-level=high
-        continue-on-error: true
+        # Production graph only — dev tooling (Nest CLI / Testcontainers) still carries
+        # brace-expansion via legacy minimatch; Dependabot tracks those separately.
+        run: pnpm audit --audit-level=high --prod

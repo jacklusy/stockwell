@@ -64,6 +64,8 @@ module.exports = {
           '^src/shared/application/',
           '^src/shared/domain/index\\.ts$',
           '^src/config/env\\.ts$',
+          '\\.input\\.ts$',
+          '\\.output\\.ts$',
         ],
       },
       to: {},

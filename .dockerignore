@@ -6,12 +6,15 @@ coverage
 .env.*
 !.env.example
 *.md
-docs
 test
 .cursor
 .husky
 .github
 *.spec.ts
 *.integration-spec.ts
+*.e2e-spec.ts
 docker-compose*.yml
-infra
+load
+docs
+infra/terraform
+openapi.json

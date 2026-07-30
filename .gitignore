@@ -52,8 +52,7 @@ override.tf.json
 # Docker
 docker-data/
 
-# Misc
-*.pem
+openapi.json
 .turbo/
 .cache/
 .cursor/*
