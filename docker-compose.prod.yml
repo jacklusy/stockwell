@@ -1,0 +1,68 @@
+services:
+  # Service names below double as Docker DNS aliases on every network they
+  # join, including the shared external `pdfnexus_default` network — which
+  # already has its own services literally named `postgres`/`redis` (from
+  # the PDFNexus stack). Using generic names here would make `postgres`
+  # resolve ambiguously once stockwell-api joins that network too, so these
+  # are prefixed to stay unique tenancy-wide.
+  stockwell-postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stockwell
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: stockwell
+    volumes:
+      - stockwell_pg_data:/var/lib/postgresql/data
+    networks: [stockwell_internal]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U stockwell -d stockwell']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  stockwell-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - stockwell_redis_data:/data
+    networks: [stockwell_internal]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  stockwell-api:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
+    restart: unless-stopped
+    env_file: [.env]
+    environment:
+      NODE_ENV: production
+      DATABASE_HOST: stockwell-postgres
+      DATABASE_PORT: 5432
+      DATABASE_NAME: stockwell
+      DATABASE_USER: stockwell_app
+      DATABASE_PASSWORD: ${DATABASE_APP_PASSWORD}
+      DATABASE_URL: postgresql://stockwell_app:${DATABASE_APP_PASSWORD}@stockwell-postgres:5432/stockwell
+      DATABASE_OWNER_URL: postgresql://stockwell:${POSTGRES_PASSWORD}@stockwell-postgres:5432/stockwell
+      DATABASE_SSL: 'false'
+      REDIS_HOST: stockwell-redis
+      REDIS_URL: redis://stockwell-redis:6379
+      CORS_ORIGINS: https://stockwell.siqva.com
+    depends_on:
+      stockwell-postgres: { condition: service_healthy }
+      stockwell-redis: { condition: service_healthy }
+    networks: [stockwell_internal, pdfnexus_default]
+
+networks:
+  stockwell_internal:
+    driver: bridge
+  pdfnexus_default:
+    external: true
+
+volumes:
+  stockwell_pg_data:
+  stockwell_redis_data:
